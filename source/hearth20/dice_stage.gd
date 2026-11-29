@@ -1,6 +1,12 @@
 extends Control
 class_name Hearth20DiceStage
 ## Receives only a fresh, host-authorized roll; history never triggers an animation.
+const ROLL_TIME := 1.35
+const DIE_STAGGER := .012
+const RESULT_HOLD := 2.2
+const RESULT_SETTLE := .08
+const NAT20_VIDEO := "res://hearth20/dice/crit-20.ogv"
+
 var viewport: SubViewport
 var camera: Camera3D
 var world: Node3D
@@ -16,6 +22,8 @@ var last_role:=""
 var suspended:=false
 var preparing:=false
 var preparation_age:=0.0
+var nat20_overlay: ColorRect
+var nat20_video: VideoStreamPlayer
 func setup(owner_session: Hearth20Session) -> void:
 	session=owner_session; last_role=session.local_role; mouse_filter=Control.MOUSE_FILTER_IGNORE; set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var surface:=SubViewportContainer.new(); surface.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); surface.stretch=true; surface.mouse_filter=Control.MOUSE_FILTER_IGNORE; add_child(surface)
@@ -27,6 +35,9 @@ func setup(owner_session: Hearth20Session) -> void:
 		var light:=DirectionalLight3D.new(); light.rotation_degrees=spec[0]; light.light_energy=spec[1]; light.light_color=spec[2]; world.add_child(light)
 	caption=Label.new(); caption.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER; caption.add_theme_font_size_override("font_size",14); caption.add_theme_color_override("font_color",Color("#f3d995")); caption.mouse_filter=Control.MOUSE_FILTER_IGNORE; add_child(caption)
 	result_label=Label.new(); result_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER; result_label.add_theme_font_override("font",Hearth20Design.font(true)); result_label.add_theme_font_size_override("font_size",25); result_label.add_theme_color_override("font_color",Color("#fff0c2")); result_label.mouse_filter=Control.MOUSE_FILTER_IGNORE; add_child(result_label)
+	if ResourceLoader.exists(NAT20_VIDEO, "VideoStream"):
+		var stream := load(NAT20_VIDEO) as VideoStream
+		if stream != null: _add_nat20_video(stream)
 	session.dice_rolled.connect(enqueue); session.snapshot_received.connect(func(snapshot):
 		if snapshot.get("connection_closed",false): clear_rolls())
 	hide()
@@ -48,6 +59,35 @@ static func valid_entry(entry: Dictionary) -> bool:
 	var kept: int=sum_value if mode=="normal" else maxi(int(entry.dice[0]),int(entry.dice[1])) if mode=="advantage" else mini(int(entry.dice[0]),int(entry.dice[1]))
 	return int(entry.kept)==kept and int(entry.total)==kept+bonus
 
+static func celebrates_nat20(entry: Dictionary) -> bool:
+	if entry.get("visibility") != "public": return false
+	var expression: String = entry.formula
+	var sides := int(expression.get_slice("d", 1).get_slice("+", 0).get_slice("-", 0))
+	if sides != 20: return false
+	if entry.get("mode", "normal") != "normal": return int(entry.kept) == 20
+	return entry.dice.any(func(face): return int(face) == 20)
+
+func _add_nat20_video(stream: VideoStream) -> void:
+	nat20_overlay = ColorRect.new()
+	nat20_overlay.color = Color.BLACK
+	nat20_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	nat20_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(nat20_overlay)
+	var frame := AspectRatioContainer.new()
+	frame.ratio = 1078.0 / 810.0
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	nat20_overlay.add_child(frame)
+	nat20_video = VideoStreamPlayer.new()
+	nat20_video.name = "NaturalTwentyVideo"
+	nat20_video.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	nat20_video.expand = true
+	nat20_video.bus = Hearth20Preferences.BUSES.effects
+	nat20_video.stream = stream
+	frame.add_child(nat20_video)
+	nat20_video.finished.connect(nat20_overlay.hide)
+	nat20_overlay.hide()
+
 func enqueue(entry: Dictionary) -> void:
 	if suspended:return
 	if not valid_entry(entry) or seen.has(entry.id): return
@@ -57,6 +97,9 @@ func enqueue(entry: Dictionary) -> void:
 	while queue.size()>12: queue.pop_front()
 	if active_entry.is_empty(): _next()
 func clear_rolls() -> void:
+	if nat20_video != null:
+		nat20_video.stop()
+		nat20_overlay.hide()
 	queue.clear(); active_entry.clear(); seen.clear(); preparing=false
 	for piece in pieces: piece.node.queue_free(); piece.shadow.queue_free()
 	pieces.clear(); hide()
@@ -87,28 +130,34 @@ func _build() -> void:
 		var shadow:=MeshInstance3D.new(); var disk:=PlaneMesh.new(); disk.size=Vector2(2.5,2.5); shadow.mesh=disk
 		var shader:=Shader.new(); shader.code="shader_type spatial; render_mode unshaded,blend_mix,depth_draw_never; void fragment(){float r=length(UV-.5)*2.; ALBEDO=vec3(.015,.009,.005); ALPHA=pow(max(0.,1.-r),1.8)*.48;}"
 		var material:=ShaderMaterial.new(); material.shader=shader; shadow.material_override=material; shadow.position=target; shadow.position.y=-1.05; world.add_child(shadow)
-		pieces.append({"node":model,"shadow":shadow,"target":target,"initial":Vector3(target.x+rng.randf_range(-4,4),5+rng.randf()*4,target.z-5),"spin":Vector3(rng.randf_range(8,16),rng.randf_range(10,20),rng.randf_range(9,18)),"rotation":final_rotation,"delay":float(i)*.025})
+		pieces.append({"node":model,"shadow":shadow,"target":target,"initial":Vector3(target.x+rng.randf_range(-4,4),5+rng.randf()*4,target.z-5),"spin":Vector3(rng.randf_range(8,16),rng.randf_range(10,20),rng.randf_range(9,18)),"rotation":final_rotation,"delay":float(i)*DIE_STAGGER})
 	caption.text=str(active_entry.get("sender","Player"))+"  ·  "+str(active_entry.get("visibility","public")).to_upper()+"  ·  "+expression+ ("  ·  "+mode.to_upper() if mode!="normal" else "")
 	if sides==100: caption.text+="  ·  percentile · tens then ones"
 	result_label.text=""
 func _process(delta: float) -> void:
 	if viewport==null: return
 	if session.local_role!=last_role: clear_rolls(); last_role=session.local_role
-	viewport.render_target_update_mode=SubViewport.UPDATE_ALWAYS if visible else SubViewport.UPDATE_DISABLED
+	var video_playing := nat20_video != null and nat20_video.is_playing()
+	viewport.render_target_update_mode=SubViewport.UPDATE_ALWAYS if visible and not video_playing else SubViewport.UPDATE_DISABLED
 	Hearth20DiceSets.poll()
-	if active_entry.is_empty(): return
+	if active_entry.is_empty() or video_playing: return
 	caption.position=Vector2(0,size.y*.70); caption.size.x=size.x; result_label.position=Vector2(0,size.y*.75); result_label.size.x=size.x
 	if preparing:
 		preparation_age+=delta
 		if Hearth20DiceSets.ready(str(active_entry.get("dice_set","set-1"))) or preparation_age>15: _build()
 		return
 	age+=delta
-	caption.position=Vector2(0,size.y*.70); caption.size.x=size.x; result_label.position=Vector2(0,size.y*.75); result_label.size.x=size.x
 	for piece in pieces:
-		var time:=maxf(0,age-float(piece.delay)); var t:=clampf(time/2.25,0,1); var travel:=1.0-pow(1.0-t,3)
+		var time:=maxf(0,age-float(piece.delay)); var t:=clampf(time/ROLL_TIME,0,1); var travel:=1.0-pow(1.0-t,3)
 		var bounce:=absf(sin(t*PI*3.0))*pow(1.0-t,1.5)*3.8
 		piece.node.position=piece.initial.lerp(piece.target,travel); piece.node.position.y=lerpf(float(piece.initial.y),0,travel)+bounce
-		var rolling:=Quaternion.from_euler(piece.spin*time)
+		var rolling:=Quaternion.from_euler(piece.spin*t)
 		piece.node.quaternion=rolling.slerp(piece.rotation,smoothstep(.50,1.0,t)); piece.shadow.scale=Vector3.ONE*(1.0+piece.node.position.y*.09)
-	if age>2.4: result_label.text="%s   %s   %s"%[str(active_entry.kept),("+ "+str(active_entry.modifier)) if int(active_entry.get("modifier",0))>=0 else str(active_entry.modifier),"= "+str(active_entry.total)]
-	if age>5.5+pieces.size()*.025: _next()
+	var settled_at := ROLL_TIME + maxf(0., pieces.size() - 1) * DIE_STAGGER + RESULT_SETTLE
+	if age >= settled_at and result_label.text.is_empty():
+		result_label.text="%s   %s   %s"%[str(active_entry.kept),("+ "+str(active_entry.modifier)) if int(active_entry.get("modifier",0))>=0 else str(active_entry.modifier),"= "+str(active_entry.total)]
+		if nat20_video != null and celebrates_nat20(active_entry):
+			nat20_video.play()
+			if nat20_video.is_playing(): nat20_overlay.show()
+			return
+	if age >= settled_at + RESULT_HOLD: _next()

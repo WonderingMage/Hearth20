@@ -42,7 +42,7 @@ func _ready() -> void:
 	changed.connect(_startup_status)
 	var previous=JSON.parse_string(FileAccess.get_file_as_string(Hearth20Identity.UPDATE_ROOT+"/install-plan.json.result")) if FileAccess.file_exists(Hearth20Identity.UPDATE_ROOT+"/install-plan.json.result") else null
 	if previous is Dictionary:
-		message="Last update installed successfully." if previous.get("ok",false) else "The last update could not start. Your previous portable was restored." if previous.get("rolled_back",false) else "The last update was not installed. Your current game is unchanged."
+		message="Last update installed successfully." if previous.get("ok",false) else str(previous.get("message","The last update could not be installed.")).strip_edges().left(240)
 func startup_check() -> void:
 	if startup_checked:return
 	startup_checked=true
@@ -283,12 +283,20 @@ func _install_verified() -> void:
 	if not _write_json(path,plan):_notify("The update plan could not be written. Check free space and folder access, then try again.");return
 	for suffix in [".ready",".confirmed",".result"]:
 		if DirAccess.dir_exists_absolute(path+suffix) or (FileAccess.file_exists(path+suffix) and DirAccess.remove_absolute(path+suffix)!=OK):_notify("The previous update markers could not be cleared. Check folder access, then try again.");return
-	if OS.create_process(helper,[path])<0:_notify("Windows could not start the restart helper. Check antivirus protection history for a blocked Hearth20UpdateHost.exe. Your game is unchanged.");return
+	var helper_pid := OS.create_process(helper,[path])
+	if helper_pid<0:_notify("Windows could not start the restart helper. Check antivirus protection history for a blocked Hearth20UpdateHost.exe. Your game is unchanged.");return
 	busy=true;stage="install";_notify("Preparing your replacement portable and backup. Hearth20 will restart when ready…")
 	var deadline=Time.get_ticks_msec()+60000
-	while is_inside_tree() and not FileAccess.file_exists(path+".ready") and not FileAccess.file_exists(path+".result") and Time.get_ticks_msec()<deadline:await get_tree().create_timer(.15).timeout
-	if FileAccess.file_exists(path+".ready"):get_tree().quit()
-	else:_fail("The replacement could not be prepared. Your current game is unchanged. Check free space, folder access and antivirus protection history for the update or restart helper.")
+	while is_inside_tree() and not FileAccess.file_exists(path+".ready") and not FileAccess.file_exists(path+".result") and OS.is_process_running(helper_pid) and Time.get_ticks_msec()<deadline:
+		await get_tree().create_timer(.15).timeout
+	if not is_inside_tree():return
+	var result=JSON.parse_string(FileAccess.get_file_as_string(path+".result")) if FileAccess.file_exists(path+".result") else null
+	if result is Dictionary and not result.get("ok",false):
+		_fail(str(result.get("message","The replacement could not be prepared.")).strip_edges().left(240))
+	elif FileAccess.file_exists(path+".ready") and OS.is_process_running(helper_pid):
+		get_tree().quit()
+	else:
+		_fail("The replacement could not be prepared. Check free space, folder access and antivirus protection history for the update or restart helper.")
 static func _prepare_install(path: String,digest: String,snapshot: Dictionary) -> Dictionary:
 	if not FileAccess.file_exists(path) or FileAccess.get_sha256(path)!=digest:
 		return {"ok":false,"file_changed":true,"error":"The downloaded update is no longer available or has changed. Check antivirus protection history or download it again."}
