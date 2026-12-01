@@ -6,6 +6,7 @@ const DIE_STAGGER := .012
 const RESULT_HOLD := 2.2
 const RESULT_SETTLE := .08
 const NAT20_VIDEO := "res://hearth20/dice/crit-20.ogv"
+const NAT1_VIDEO := "res://hearth20/dice/crit-1.ogv"
 
 var viewport: SubViewport
 var camera: Camera3D
@@ -24,6 +25,9 @@ var preparing:=false
 var preparation_age:=0.0
 var nat20_overlay: ColorRect
 var nat20_video: VideoStreamPlayer
+var nat1_stream: VideoStream
+var nat20_stream: VideoStream
+var critical_frame: AspectRatioContainer
 func setup(owner_session: Hearth20Session) -> void:
 	session=owner_session; last_role=session.local_role; mouse_filter=Control.MOUSE_FILTER_IGNORE; set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var surface:=SubViewportContainer.new(); surface.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); surface.stretch=true; surface.mouse_filter=Control.MOUSE_FILTER_IGNORE; add_child(surface)
@@ -38,6 +42,8 @@ func setup(owner_session: Hearth20Session) -> void:
 	if ResourceLoader.exists(NAT20_VIDEO, "VideoStream"):
 		var stream := load(NAT20_VIDEO) as VideoStream
 		if stream != null: _add_nat20_video(stream)
+	if ResourceLoader.exists(NAT1_VIDEO, "VideoStream"):
+		nat1_stream = load(NAT1_VIDEO) as VideoStream
 	session.dice_rolled.connect(enqueue); session.snapshot_received.connect(func(snapshot):
 		if snapshot.get("connection_closed",false): clear_rolls())
 	hide()
@@ -59,21 +65,32 @@ static func valid_entry(entry: Dictionary) -> bool:
 	var kept: int=sum_value if mode=="normal" else maxi(int(entry.dice[0]),int(entry.dice[1])) if mode=="advantage" else mini(int(entry.dice[0]),int(entry.dice[1]))
 	return int(entry.kept)==kept and int(entry.total)==kept+bonus
 
-static func celebrates_nat20(entry: Dictionary) -> bool:
-	if entry.get("visibility") != "public": return false
+static func critical_face(entry: Dictionary) -> int:
 	var expression: String = entry.formula
 	var sides := int(expression.get_slice("d", 1).get_slice("+", 0).get_slice("-", 0))
-	if sides != 20: return false
-	if entry.get("mode", "normal") != "normal": return int(entry.kept) == 20
-	return entry.dice.any(func(face): return int(face) == 20)
+	if sides != 20: return 0
+	if entry.get("mode", "normal") != "normal":
+		var kept := int(entry.kept)
+		return kept if kept in [1, 20] else 0
+	for face in [20, 1]:
+		if entry.dice.has(face): return face
+	return 0
+
+static func celebrates_nat20(entry: Dictionary) -> bool:
+	return entry.get("visibility") == "public" and critical_face(entry) == 20
+
+static func celebrates_nat1(entry: Dictionary) -> bool:
+	return entry.get("visibility") == "public" and critical_face(entry) == 1
 
 func _add_nat20_video(stream: VideoStream) -> void:
+	nat20_stream = stream
 	nat20_overlay = ColorRect.new()
 	nat20_overlay.color = Color.BLACK
 	nat20_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	nat20_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(nat20_overlay)
 	var frame := AspectRatioContainer.new()
+	critical_frame = frame
 	frame.ratio = 1078.0 / 810.0
 	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -156,7 +173,13 @@ func _process(delta: float) -> void:
 	var settled_at := ROLL_TIME + maxf(0., pieces.size() - 1) * DIE_STAGGER + RESULT_SETTLE
 	if age >= settled_at and result_label.text.is_empty():
 		result_label.text="%s   %s   %s"%[str(active_entry.kept),("+ "+str(active_entry.modifier)) if int(active_entry.get("modifier",0))>=0 else str(active_entry.modifier),"= "+str(active_entry.total)]
-		if nat20_video != null and celebrates_nat20(active_entry):
+		var critical := critical_face(active_entry)
+		if critical != 0:
+			result_label.text += "  ·  " + ("CRITICAL SUCCESS" if critical == 20 else "CRITICAL FAILURE")
+		var clip := nat20_stream if celebrates_nat20(active_entry) else nat1_stream if celebrates_nat1(active_entry) else null
+		if nat20_video != null and clip != null:
+			critical_frame.ratio = 1078.0 / 810.0 if critical == 20 else 4.0 / 3.0
+			nat20_video.stream = clip
 			nat20_video.play()
 			if nat20_video.is_playing(): nat20_overlay.show()
 			return

@@ -12,6 +12,10 @@ static var cloth_cache={}
 static var metal_cache={}
 func setup(value: Dictionary,is_host: bool) -> void:
 	host=is_host;style=Hearth20AvatarStyle.clean(value,host);name="HostWizard" if host else "PlayerWizard"
+	if style.model!="wizard":
+		var figure:=Hearth20CharacterAvatars.make(style);add_child(figure)
+		hood=Node3D.new();hood.name="FixedCharacterHead";hood.position.y=float(figure.get_meta("height"))*.75;add_child(hood)
+		return
 	var body=Hearth20GeneratedModels.make("wizard_body",Vector3(1.05,.95,1.0))
 	if body!=null:add_child(body);_cloth(body)
 	hood=Node3D.new();hood.name="IndependentHood";hood.position=Vector3(-.025,.70,-.16);add_child(hood)

@@ -253,7 +253,7 @@ func send_handshake(identity: Dictionary, secret: String, nickname: String, publ
 	var nonce:=Crypto.new().generate_random_bytes(32)
 	var features: Array=identity.get("steam_features",[]) if identity.get("steam_features",[]) is Array else []
 	var image_version:=2 if "image-cache-v2" in features else 1 if transport=="steam" and "image-cache-v1" in features else 0
-	pending_proofs[peer_id]={"nonce":nonce,"public_key":public_pem,"nickname":nickname.strip_edges(),"expires":Time.get_ticks_msec()+15000,"image_cache":image_version,"background_maps":"background-maps-v1" in features,"avatar_presence":identity.get("avatar_presence",false)==true,"robe_palette_v2":identity.get("robe_palette_v2",false)==true}
+	pending_proofs[peer_id]={"nonce":nonce,"public_key":public_pem,"nickname":nickname.strip_edges(),"expires":Time.get_ticks_msec()+15000,"image_cache":image_version,"background_maps":"background-maps-v1" in features,"avatar_presence":identity.get("avatar_presence",false)==true,"robe_palette_v2":identity.get("robe_palette_v2",false)==true,"avatar_models_v1":identity.get("avatar_models_v1",false)==true}
 	player_challenge.rpc_id(peer_id,nonce)
 
 @rpc("authority", "call_remote", "reliable")
@@ -286,7 +286,7 @@ func prove_player(signature: PackedByteArray) -> void:
 	if int(pending.get("image_cache",0))>0:
 		peer_steam_images[peer_id]=Hearth20SteamImages.new();peer_steam_images[peer_id].protocol_version=int(pending.image_cache)
 	if pending.get("background_maps",false):peer_map_downloads[peer_id]={"active":"","offset":0,"acked":0,"queue":[],"done":{},"offered":{},"catalog":"","files":{}}
-	remote_players[player_id] = {"peer_id": peer_id, "nickname": nickname.strip_edges(), "joined_at": Time.get_unix_time_from_system(),"avatar_presence":pending.get("avatar_presence",false),"robe_palette_v2":pending.get("robe_palette_v2",false)}
+	remote_players[player_id] = {"peer_id": peer_id, "nickname": nickname.strip_edges(), "joined_at": Time.get_unix_time_from_system(),"avatar_presence":pending.get("avatar_presence",false),"robe_palette_v2":pending.get("robe_palette_v2",false),"avatar_models_v1":pending.get("avatar_models_v1",false)}
 	status_changed.emit("%s joined the table." % nickname.strip_edges())
 	connected_player.rpc_id(peer_id, player_id)
 	_send_peer_snapshot(peer_id, player_id)
@@ -378,7 +378,7 @@ func _resolve_background_view(snapshot: Dictionary) -> Dictionary:
 func _install_snapshot(snapshot: Dictionary,completed_transfer="") -> void:
 	if not avatar_submitted and snapshot.get("avatar_presence",false)==true and not local_player_id.is_empty():
 		avatar_submitted=true
-		request_avatar.rpc_id(1,Hearth20AvatarStyle.wire_style(Hearth20AvatarStyle.remembered(false),snapshot.get("robe_palette_v2",false)==true))
+		request_avatar.rpc_id(1,Hearth20AvatarStyle.wire_style(Hearth20AvatarStyle.remembered(false),snapshot.get("robe_palette_v2",false)==true,snapshot.get("avatar_models_v1",false)==true))
 	if int(snapshot.revision)<int(client_snapshot.get("revision",-1)):
 		if not completed_transfer.is_empty():_finish_map_download(completed_transfer)
 		return
@@ -676,6 +676,7 @@ func _project_for(player_id: String,map_override: Variant=null) -> Dictionary:
 		projected.room_environment=Hearth20RoomWorlds.clean(campaign.get("room_environment","fey_forest"))
 		projected.avatar_presence=true
 		projected.robe_palette_v2=true
+		projected.avatar_models_v1=true
 		projected.belongings_supported=true
 		var personal=Hearth20Belongings.project(campaign,player_id)
 		projected.personal_notes=personal.notes;projected.item_inventory=personal.inventory;projected.board_items=personal.board
@@ -704,15 +705,15 @@ func _on_peer_disconnected(peer_id: int) -> void:
 	_broadcast_presence()
 	_broadcast_dm_state()
 
-func presence_for(viewer: String, extended_palette: bool=true) -> Array:
+func presence_for(viewer: String, extended_palette: bool=true, model_options: bool=true) -> Array:
 	var result=[{"id":Hearth20Contracts._neutral_id(viewer,"dm-local"),"name":"Game Master","host":true,"mine":viewer=="dm-local","style":Hearth20AvatarStyle.clean(campaign.get("host_avatar",Hearth20AvatarStyle.remembered(true)),true)}]
 	# Join order stays stable; saved, disconnected participants never occupy seats.
 	for id in remote_players:
 		var participant=campaign.get("participants",{}).get(id,{})
 		result.append({"id":Hearth20Contracts._neutral_id(viewer,id),"name":str(remote_players[id].get("nickname","Player")).left(40),"host":false,"mine":viewer==id,"style":Hearth20AvatarStyle.clean(participant.get("avatar",{}),false)})
-	if not extended_palette:
+	if not extended_palette or not model_options:
 		for entry in result:
-			entry.style=Hearth20AvatarStyle.wire_style(entry.style,false)
+			entry.style=Hearth20AvatarStyle.wire_style(entry.style,extended_palette,model_options)
 	return result
 
 func _broadcast_presence() -> void:
@@ -726,7 +727,7 @@ func _broadcast_presence() -> void:
 		var player=str(peer_to_player[peer])
 		var capabilities: Dictionary=remote_players.get(player,{})
 		if capabilities.get("avatar_presence",false):
-			receive_presence.rpc_id(int(peer),presence_for(player,capabilities.get("robe_palette_v2",false)))
+			receive_presence.rpc_id(int(peer),presence_for(player,capabilities.get("robe_palette_v2",false),capabilities.get("avatar_models_v1",false)))
 
 @rpc("authority","call_remote","reliable")
 func receive_presence(roster: Array) -> void:
@@ -744,7 +745,7 @@ func set_avatar(value: Dictionary) -> Dictionary:
 	if local_role=="dm":return _apply_avatar_as("dm-local",value)
 	if multiplayer.multiplayer_peer is OfflineMultiplayerPeer or local_player_id.is_empty():return {"ok":false,"error":"Join a table before updating its avatar."}
 	if not client_snapshot.get("avatar_presence",false):return {"ok":false,"error":"The host needs an updated Hearth20 build to show wizard avatars."}
-	request_avatar.rpc_id(1,Hearth20AvatarStyle.wire_style(value,client_snapshot.get("robe_palette_v2",false)==true))
+	request_avatar.rpc_id(1,Hearth20AvatarStyle.wire_style(value,client_snapshot.get("robe_palette_v2",false)==true,client_snapshot.get("avatar_models_v1",false)==true))
 	return {"ok":true,"pending":true}
 
 func _apply_avatar_as(player: String,value: Dictionary) -> Dictionary:
@@ -1576,6 +1577,7 @@ func _on_connected_to_server() -> void:
 		var identity=Hearth20Identity.network_identity()
 		identity.avatar_presence=true
 		identity.robe_palette_v2=true
+		identity.avatar_models_v1=true
 		identity.steam_features=["image-cache-v1","image-cache-v2","background-maps-v1"]
 		send_handshake.rpc_id(1, identity, invite_secret, pending_nickname,Hearth20PlayerProfile.public_key())
 

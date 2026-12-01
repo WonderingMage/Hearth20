@@ -2,7 +2,7 @@ extends RefCounted
 class_name Hearth20DiceSets
 ## Only trusted bundled dice can be selected; load one collection off-thread at a time.
 const PLAYER_IDS: Array=["set-1","set-2","set-3","set-4","set-5","set-6","set-7"]
-const NAMES: Dictionary={"set-1":"Astral Tide","set-2":"Emerald Dream","set-3":"Amethyst Mist","set-4":"Crimson Aurora","set-5":"Moonstone Ash","set-6":"Royal Sapphire","set-7":"Amber Sunfire","dm":"Dungeon Master's Forge"}
+const NAMES: Dictionary={"set-1":"Astral Tide","set-2":"Emerald Dream","set-3":"Amethyst Mist","set-4":"Crimson Aurora","set-5":"Moonstone Ash","set-6":"Royal Sapphire","set-7":"Amber Sunfire","dm":"GM’s Party Dice"}
 const ROOT: String="res://hearth20/dice_sets/"
 static var cache: Dictionary={}
 static var recency: Array=[]
@@ -33,14 +33,14 @@ static func touch(id: String) -> void:
 static func make(id: String, sides: int, value: int, secondary: bool=false, tens: bool=false) -> Node3D:
 	if not cache.has(id) or sides not in [4,6,8,10,12,20]: return Hearth20DiceModel.make(sides,value,secondary,tens)
 	touch(id)
-	var collection: Node3D=cache[id].instantiate(); var die: Node3D=collection.get_node("d%d"%sides); collection.remove_child(die); collection.free()
+	var collection: Node3D=cache[id].instantiate(); var die: Node3D=collection.get_node("d100" if id=="dm" and tens and collection.has_node("d100") else "d%d"%sides); collection.remove_child(die); collection.free()
 	var body:=Node3D.new(); body.add_child(die)
 	var logical:=value/10 if tens else value
 	if sides==10 and logical==0: logical=10
 	var axes: Dictionary=die.get_meta("value_axes"); var face: Dictionary=axes[clampi(logical,1,sides)]; var normal: Vector3=face.normal
 	body.set_meta("result_basis",Basis.looking_at(normal,face.up,true)); body.set_meta("result_normal",normal); body.set_meta("result_value",value); body.set_meta("sides",sides); body.set_meta("face_count",sides); body.set_meta("dice_set",id)
 	# This supplied DM d10 has sculpted tens. Ordinary d10s need ones glyphs.
-	if id=="dm" and sides==10 and not tens:
+	if id=="dm" and sides==10 and not tens and not die.get_meta("printed_ones",false):
 		for part in die.get_children():
 			if part.name=="OnesFaces": part.show()
 			elif part is MeshInstance3D and part.mesh.surface_get_material(0).resource_name=="Numbers": part.hide()

@@ -20,7 +20,7 @@ func setup(owner_session: Hearth20Session) -> void:
 	for side in ["left","right","top","bottom"]: margin.add_theme_constant_override("margin_"+side,24)
 	var column:=VBoxContainer.new(); column.add_theme_constant_override("separation",12); margin.add_child(column)
 	heading=_label("Your dice collection",30); heading.add_theme_font_override("font",Hearth20Design.font(true)); column.add_child(heading)
-	var note:=_label("The DM's personal forge · Public and private rolls use this set." if session.local_role=="dm" else "Seven collections. Your choice follows every roll and is remembered on this device.",14); column.add_child(note)
+	var note:=_label("The GM’s Party Dice · Public and private rolls use this set." if session.local_role=="dm" else "Seven collections. Your choice follows every roll and is remembered on this device.",14); column.add_child(note)
 	var row:=HBoxContainer.new(); row.size_flags_vertical=Control.SIZE_EXPAND_FILL; row.add_theme_constant_override("separation",20); column.add_child(row)
 	var scroll:=ScrollContainer.new(); scroll.custom_minimum_size.x=540; scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED; scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL; row.add_child(scroll)
 	var grid:=GridContainer.new(); grid.columns=2; grid.add_theme_constant_override("h_separation",12); grid.add_theme_constant_override("v_separation",12); scroll.add_child(grid)
@@ -42,6 +42,7 @@ func setup(owner_session: Hearth20Session) -> void:
 		status.text=Hearth20DiceSets.NAMES[chosen]+" is equipped. Everyone authorized to see your rolls sees these dice.")
 	detail.add_child(choose)
 	var credit:=RichTextLabel.new(); credit.bbcode_enabled=true; credit.fit_content=true; credit.custom_minimum_size.y=54; credit.add_theme_font_size_override("normal_font_size",11); credit.text="Supplied models: [url=https://sketchfab.com/3d-models/rpg-dice-set-2498c370c56842f89fa3d7096c72ed56]RPG Dice Set by ghosted[/url] · [url=https://sketchfab.com/3d-models/dungeons-and-dragons-dice-set-163950cff9694fe1a686d22fe7737236]Dungeons and Dragons Dice Set by JayDesigns3D[/url] · [url=https://creativecommons.org/licenses/by/4.0/]CC BY 4.0[/url]. Converted, normalized and calibrated; ordinary DM d10 numerals adapted."; credit.meta_clicked.connect(func(url): OS.shell_open(str(url))); column.add_child(credit)
+	if session.local_role=="dm": credit.text="Original Hearth20 party dice · Rounded plastic, individually numbered faces and embedded surface maps."
 	select_set(chosen); Hearth20Design.popup_window(self)
 func _label(text: String, points: int) -> Label:
 	var label:=Label.new(); label.text=text; label.add_theme_font_size_override("font_size",points); label.add_theme_color_override("font_color",Hearth20Regal.swatch(Hearth20Regal.INK)); return label

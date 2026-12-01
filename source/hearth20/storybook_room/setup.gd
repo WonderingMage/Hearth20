@@ -38,10 +38,10 @@ static func build(room, scene: PackedScene) -> void:
 	var banners := Hearth20TavernCraft.new()
 	banners.room=room
 	banners.rng.seed=201811
-	banners._banner("tarrasque",Vector3(7.73,3.00,-4.72),-PI/2,.97,1.68)
-	banners._banner("tiamat",Vector3(7.73,3.00,-1.95),-PI/2,.97,1.68)
-	banners._banner("vecna",Vector3(7.73,3.00,2.88),-PI/2,.97,1.68)
-	banners._banner("strahd",Vector3(-7.73,3.05,.07),PI/2,.97,1.68)
+	banners._banner("tarrasque",Vector3(7.73,3.15,-5.95),-PI/2,.90,1.40)
+	banners._banner("tiamat",Vector3(7.73,3.35,1.55),-PI/2,.90,1.30)
+	banners._banner("vecna",Vector3(7.73,3.35,3.48),-PI/2,.90,1.30)
+	banners._banner("strahd",Vector3(-7.73,3.20,-1.75),PI/2,.90,1.40)
 	room._finish_batches()
 	room._fire_particles(Vector3(-6.44,.69,-3.65),false)
 	# Pools follow visible fixtures, with a soft falloff into the ceiling and shelf recesses.

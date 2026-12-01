@@ -20,7 +20,7 @@ static func open(parent: Node,owner_session: Hearth20Session,host: bool,save_lab
 	window.exclusive=parent is Window
 	parent.add_child(window);window.setup(save_label);return window
 func setup(save_label="Take my seat") -> void:
-	title="Hearth20 · Your wizard";size=Vector2i(860,740);min_size=Vector2i(740,700);theme=Hearth20Design.theme();transient=true;close_requested.connect(queue_free)
+	title="Hearth20 · Your character";size=Vector2i(860,740);min_size=Vector2i(740,700);theme=Hearth20Design.theme();transient=true;close_requested.connect(queue_free)
 	value=Hearth20AvatarStyle.remembered(is_host)
 	var classic_table: bool=is_instance_valid(session) and not is_host and session.local_role=="player" and session.client_snapshot.get("avatar_presence",false)==true and session.client_snapshot.get("robe_palette_v2",false)!=true
 	if is_instance_valid(session) and is_host and session.local_role=="dm":value=Hearth20AvatarStyle.clean(session.campaign.get("host_avatar",value),true)
@@ -40,14 +40,24 @@ func setup(save_label="Take my seat") -> void:
 	var light=DirectionalLight3D.new();light.rotation_degrees=Vector3(-35,-30,0);light.light_energy=1.3;stage.add_child(light)
 	var camera=Camera3D.new();camera.current=true;stage.add_child(camera);camera.position=Vector3(.25,1.16,2.7);camera.look_at(Vector3(0,.83,0));camera.fov=43
 	appearance_tabs=TabContainer.new();appearance_tabs.custom_minimum_size.x=320;appearance_tabs.size_flags_horizontal=Control.SIZE_EXPAND_FILL;row.add_child(appearance_tabs)
-	_build_robes(_page("Robes"))
+	var models=_page("Model")
+	var caption=Label.new();caption.text="Choose your character";models.add_child(caption)
+	var model_choice=OptionButton.new();model_choice.name="CharacterModelChoice";model_choice.custom_minimum_size.y=40;models.add_child(model_choice)
+	for id in Hearth20AvatarStyle.MODELS:
+		model_choice.add_item(Hearth20AvatarStyle.MODELS[id]);model_choice.set_item_metadata(model_choice.item_count-1,id)
+		if id==value.model:model_choice.select(model_choice.item_count-1)
+	model_choice.item_selected.connect(func(index):value.model=model_choice.get_item_metadata(index);_rebuild())
+	var modern_host: bool=not is_instance_valid(session) or is_host or session.local_role!="player" or session.client_snapshot.get("avatar_models_v1",false)
+	if not modern_host:model_choice.disabled=true;value.model="wizard";model_choice.select(0)
+	var detail=Label.new();detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;detail.text="All six supplied characters support the full color palette. The Classic Wizard also supports custom eyes and chains." if modern_host else "The host needs an update before this table can show the new character models.";models.add_child(detail)
+	_build_robes(_page("Colors"))
 	_build_eyes(_page("Eyes"))
 	var choices=_page("Jewelry")
 	_option(choices,"Jewelry finish","metal",Hearth20AvatarStyle.METALS)
 	_option(choices,"Chain style","chain",Hearth20AvatarStyle.CHAINS)
 	# The option itself does not exist in a player's window.
 	if is_host:pendant=_option(choices,"Game Master’s pendant","pendant",["none","d20"])
-	note=Label.new();note.text="Your robe, eyes and jewelry are remembered for your next visit.";note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;box.add_child(note)
+	note=Label.new();note.text="Your character, colors and customizations are remembered for your next visit.";note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;box.add_child(note)
 	if classic_table:note.text="Your selected robe is saved here. This table shows other players the closest classic color."
 	var actions=HBoxContainer.new();actions.alignment=BoxContainer.ALIGNMENT_END;box.add_child(actions)
 	var cancel=Button.new();cancel.text="Cancel";cancel.pressed.connect(queue_free);actions.add_child(cancel)
@@ -129,6 +139,8 @@ func _rebuild() -> void:
 	if not Hearth20GeneratedModels.available("wizard_body") or not Hearth20GeneratedModels.available("wizard_hat"):return
 	if is_instance_valid(avatar):avatar.free()
 	avatar=Hearth20WizardAvatar.new();stage.add_child(avatar);avatar.setup(value,is_host)
+	var classic: bool=value.model=="wizard"
+	appearance_tabs.set_tab_disabled(2,not classic);appearance_tabs.set_tab_disabled(3,not classic)
 func _save() -> void:
 	if not Hearth20AvatarStyle.valid(value,is_host):return
 	if is_instance_valid(session) and (session.local_role=="dm")==is_host:
