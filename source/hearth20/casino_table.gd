@@ -74,8 +74,8 @@ func setup(textures: Dictionary) -> void:
 	var crafted_table := table_scene.instantiate()
 	crafted_table.name="Generated_table"
 	world.add_child(crafted_table)
-	for x in [-1.87,1.87]:_candle(Vector3(x,.84,-.1))
-	_goblet(Vector3(-1.65,.84,.78));_pouch(Vector3(1.7,.84,.62))
+	for x in [-2.35,2.35]:_candle(Vector3(x,.84,-.1))
+	_goblet(Vector3(-2.35,.84,.78));_pouch(Vector3(2.35,.84,.62))
 	book=Hearth20CasinoBook.new();world.add_child(book);book.setup(self,textures);book.opened_changed.connect(_book_state)
 	center_props=Node3D.new();world.add_child(center_props);stock_deck=Node3D.new();world.add_child(stock_deck)
 	# Raised, individually turned brass coins and grooved stacks.

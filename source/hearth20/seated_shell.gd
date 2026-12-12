@@ -3,6 +3,8 @@ class_name Hearth20SeatedShell
 ## One shared 3D room. Map/sheet focus uses the existing interactive application.
 const AssetRequests=preload("res://hearth20/asset_requests.gd")
 const TITLE_SCENE="res://hearth20_boot.tscn"
+const TABLE_MAP_BOUNDS := Vector2(3.4,2.55)
+const TABLE_MAP_FRAME_MARGIN := Vector2(.38,.32)
 var app: Hearth20App
 var console: Hearth20SkirtConsole
 var console_button: Button
@@ -14,7 +16,7 @@ var focus_surface: SubViewportContainer
 var table_home: Control
 var map_items: Node3D
 var map_plate: MeshInstance3D
-var hand: Node3D
+var map_frame: Node3D
 var pulls: Hearth20SeatedPulls
 var hud: Control
 var hint: Label
@@ -48,10 +50,7 @@ var last_revision=-1
 var viewport_tick=0.
 var scale_bases={}
 var look_button: Button
-var papyrus: Hearth20SeatedPapyrus
-var preview_stamp=0
 var refreshments: Hearth20RefreshmentTray
-var sheet_poll=0.
 var loading_status: Label
 var loading_bar: ProgressBar
 var company: Hearth20TableCompany
@@ -274,15 +273,18 @@ func toggle_pulls() -> void:
 	look_up=not look_up;look=Vector2.ZERO
 func _build_map() -> void:
 	map_items=Node3D.new();map_items.name="BattlemapTableItems";table.world.add_child(map_items)
-	var crafted_frame=Hearth20GeneratedModels.make("map_frame",Vector3(3.0,.045,2.10))
-	if crafted_frame!=null:crafted_frame.position=Vector3(0,.842,-.13);map_items.add_child(crafted_frame)
+	var outer_size=TABLE_MAP_BOUNDS+TABLE_MAP_FRAME_MARGIN
+	map_frame=Hearth20GeneratedModels.make("map_frame",Vector3(outer_size.x,.045,outer_size.y))
+	if map_frame!=null:map_frame.position=Vector3(0,.842,-.23)
 	else:
-		var frame=table._bevel(Vector3(2.72,.045,1.88),.035,table.bronze);frame.position=Vector3(0,.865,-.13);map_items.add_child(frame)
-	map_plate=MeshInstance3D.new();var plane=PlaneMesh.new();plane.size=Vector2(2.62,1.78);map_plate.mesh=plane;map_plate.position=Vector3(0,.892,-.13);map_items.add_child(map_plate)
+		map_frame=table._bevel(Vector3(outer_size.x,.045,outer_size.y),.035,table.bronze);map_frame.position=Vector3(0,.865,-.23)
+	map_frame.name="BattlemapFrame";map_items.add_child(map_frame)
+	map_plate=MeshInstance3D.new();var plane=PlaneMesh.new();plane.size=TABLE_MAP_BOUNDS;map_plate.mesh=plane;map_plate.position=Vector3(0,.892,-.23);map_items.add_child(map_plate)
 	var shader=Shader.new();shader.code="shader_type spatial;render_mode unshaded,cull_disabled;uniform sampler2D board:source_color,filter_linear;uniform vec4 crop=vec4(0,0,1,1);void fragment(){ALBEDO=texture(board,crop.xy+UV*crop.zw).rgb;}"
 	var material_value=ShaderMaterial.new();material_value.shader=shader;material_value.set_shader_parameter("board",map_viewport.get_texture());map_plate.material_override=material_value
-	hand=Node3D.new();hand.name="PersonalPapyrusSheet";hand.position=Vector3(.0,1.02,1.03);hand.rotation.x=.33;map_items.add_child(hand)
-	papyrus=Hearth20SeatedPapyrus.new();hand.add_child(papyrus);papyrus.setup()
+static func tabletop_map_size(view_size: Vector2) -> Vector2:
+	if not view_size.is_finite() or view_size.x<=0. or view_size.y<=0.:return TABLE_MAP_BOUNDS
+	return view_size*minf(TABLE_MAP_BOUNDS.x/view_size.x,TABLE_MAP_BOUNDS.y/view_size.y)
 func desired_mode() -> String:
 	return str(app.campaign.get("table_mode","map")) if app.session.local_role=="dm" else str(app.session.client_snapshot.get("table_mode","map"))
 func focus_join_when_ready() -> void:
@@ -358,7 +360,6 @@ func leave_focus() -> void:
 	var context_menu := app.active_context_menu()
 	if context_menu != null:context_menu.hide()
 	_leave_table_controls()
-	if focus_state=="sheet" and app.beyond_sheet.browser_ready:app.beyond_sheet.capture_sheet_preview()
 	changing_focus=true
 	if is_instance_valid(app.beyond_sheet.expanded):app.beyond_sheet.toggle_expanded()
 	app.shell.board_controls.hide()
@@ -410,7 +411,10 @@ func _process(delta: float) -> void:
 		hint.text="Drag a wooden pull down to choose the table" if look_up and app.session.local_role=="dm" else "Only the DM can pull the mode ropes" if look_up else app.casino_portal.load_error if not app.casino_portal.load_error.is_empty() else "Right-drag to look around"
 		if current_mode=="map":
 			var rect=app.board.get_global_rect();var dimensions=Vector2(map_viewport.size);map_plate.material_override.set_shader_parameter("crop",Vector4(rect.position.x/dimensions.x,rect.position.y/dimensions.y,rect.size.x/dimensions.x,rect.size.y/dimensions.y))
-			if rect.size.x>0:map_plate.mesh.size=Vector2(2.62,2.62*rect.size.y/rect.size.x)
+			var surface_size=tabletop_map_size(rect.size)
+			map_plate.mesh.size=surface_size
+			map_frame.scale.x=(surface_size.x+TABLE_MAP_FRAME_MARGIN.x)/(TABLE_MAP_BOUNDS.x+TABLE_MAP_FRAME_MARGIN.x)
+			map_frame.scale.z=(surface_size.y+TABLE_MAP_FRAME_MARGIN.y)/(TABLE_MAP_BOUNDS.y+TABLE_MAP_FRAME_MARGIN.y)
 			var revision=int(app.campaign.get("revision",0)) if app.session.local_role=="dm" else int(app.session.client_snapshot.get("revision",0))
 			var live_fx=not app.board.active_fx.events.is_empty()
 			var refresh=1./30. if live_fx or not app.board.drawn_gifs.is_empty() else .1
@@ -420,22 +424,11 @@ func _process(delta: float) -> void:
 	else:
 		home_row.hide();app.board.active_fx.cinematic.refresh_hz=60.
 	if current_mode=="casino":map_viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
-	sheet_poll+=delta
-	if sheet_poll>=.35:sheet_poll=0.;_update_sheet_preview()
 	if held_pull.is_empty():
 		for mode in pulls.handles:pulls.pull(mode,lerpf(pulls.rest_y-pulls.handles[mode].position.y,0,minf(1.,delta*12.)))
 	if focus_state=="table" and current_mode=="map":
 		for child in app.get_children():
 			if child is Window and child.visible:focus_map();break
-func _update_sheet_preview() -> void:
-	if app.beyond_sheet.channel.is_empty():return
-	var path=app.beyond_sheet.channel.path_join("sheet-preview.png")
-	if not FileAccess.file_exists(path):return
-	var stamp=FileAccess.get_modified_time(path)
-	if stamp<=preview_stamp:return
-	var image=Image.new()
-	if image.load(path)!=OK:return
-	preview_stamp=stamp;papyrus.set_preview(ImageTexture.create_from_image(image))
 func _input(event: InputEvent) -> void:
 	if not ready_to_show or focus_state!="table" or switching:return
 	if has_modal():return
@@ -480,10 +473,10 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled();return
 		elif event.pressed and current_mode=="map" and not look_up:
 			var screen=event.position*Vector2(table.viewport.size)/size;var origin=table.camera.project_ray_origin(screen);var ray=table.camera.project_ray_normal(screen)
-			var crossing=Plane(Vector3.UP,.90).intersects_ray(origin,ray)
+			var crossing=Plane(Vector3.UP,map_plate.global_position.y).intersects_ray(origin,ray)
 			if crossing is Vector3:
-				if absf(crossing.x)<.46 and crossing.z>.73 and crossing.z<1.4:focus_sheet();get_viewport().set_input_as_handled()
-				elif absf(crossing.x)<1.36 and absf(crossing.z+.13)<.95:focus_map();get_viewport().set_input_as_handled()
+				var local=map_plate.to_local(crossing)
+				if absf(local.x)<=map_plate.mesh.size.x*.5 and absf(local.z)<=map_plate.mesh.size.y*.5:focus_map();get_viewport().set_input_as_handled()
 func _unhandled_key_input(event: InputEvent) -> void:
 	var context_menu := app.active_context_menu()
 	if context_menu != null:

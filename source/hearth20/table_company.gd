@@ -22,9 +22,3 @@ func rebuild(roster: Array) -> void:
 		wizard.hood.rotation.x=deg_to_rad(8.0)
 		if wizard.style.model!="wizard":wizard.rotation.y=atan2(-wizard.position.x,-wizard.position.z)
 		var nameplate=Label3D.new();nameplate.name="PublicDisplayName";nameplate.text=str(entry.name).left(40);nameplate.font_size=42;nameplate.pixel_size=.0017;nameplate.position=Vector3(0,1.55,0);nameplate.modulate=Color("#ead3a0");nameplate.outline_size=8;nameplate.billboard=BaseMaterial3D.BILLBOARD_ENABLED;wizard.add_child(nameplate)
-		var record=Node3D.new();record.name="GenericPublicSheet_"+str(i);record.position=wizard.position+wizard.basis.z*.65;record.position.y=.855;record.rotation.y=wizard.rotation.y+PI;record.scale=Vector3.ONE*.65;add_child(record)
-		var paper=MeshInstance3D.new();var plane=PlaneMesh.new();plane.size=Vector2(.58,.72);paper.mesh=plane;var parchment=StandardMaterial3D.new();parchment.albedo_color=Color("#cab98e");parchment.roughness=.98;paper.material_override=parchment;record.add_child(paper)
-		# Unreadable decorative rules are deliberately unrelated to the private sheet.
-		var ink=StandardMaterial3D.new();ink.albedo_color=Color("#6c5235");ink.roughness=1.
-		for line in 9:
-			var stroke=MeshInstance3D.new();var box=BoxMesh.new();box.size=Vector3(.40 if line%3 else .24,.0005,.003);stroke.mesh=box;stroke.position=Vector3(0,.001,-.24+line*.055);stroke.material_override=ink;record.add_child(stroke)
