@@ -30,7 +30,7 @@ func setup() -> void:
 			_close())
 	var panel=PanelContainer.new();panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);panel.add_theme_stylebox_override("panel",Hearth20Design.panel(Hearth20Regal.swatch(Hearth20Regal.BG),3,26,Hearth20Regal.swatch(Hearth20Regal.GOLD)));add_child(panel)
 	var column=VBoxContainer.new();column.add_theme_constant_override("separation",16);panel.add_child(column)
-	var heading=label(column,"✦  THE CAMPAIGN VAULT  ✦",30);heading.add_theme_font_override("font",Hearth20Design.font(true));heading.add_theme_color_override("font_color",Hearth20Regal.swatch(Hearth20Regal.GOLD))
+	Hearth20Design.section_title(column,"The campaign vault")
 	status=label(column,"Reading the tables saved on this PC…",14)
 	var body=HBoxContainer.new();body.size_flags_vertical=Control.SIZE_EXPAND_FILL;body.add_theme_constant_override("separation",22);column.add_child(body)
 	var left=VBoxContainer.new();left.custom_minimum_size.x=350;left.size_flags_horizontal=Control.SIZE_EXPAND_FILL;body.add_child(left)
@@ -38,7 +38,7 @@ func setup() -> void:
 	var scroll=ScrollContainer.new();scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL;scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;left.add_child(scroll)
 	rows=VBoxContainer.new();rows.size_flags_horizontal=Control.SIZE_EXPAND_FILL;rows.add_theme_constant_override("separation",9);scroll.add_child(rows)
 	var right=VBoxContainer.new();right.size_flags_horizontal=Control.SIZE_EXPAND_FILL;right.add_theme_constant_override("separation",14);body.add_child(right)
-	preview=TextureRect.new();preview.custom_minimum_size=Vector2(240,180);preview.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;preview.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;preview.texture=Hearth20Design.icon("map",96);right.add_child(preview)
+	preview=TextureRect.new();preview.custom_minimum_size=Vector2(240,180);preview.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;preview.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;preview.texture=Hearth20Design.icon("map",54);preview.modulate=Hearth20Regal.swatch(Hearth20Regal.GOLD);right.add_child(preview)
 	details=label(right,"Choose a saved table to see its map, tokens and saved time.",17)
 	name_field=LineEdit.new();name_field.placeholder_text="Campaign name";name_field.max_length=96;name_field.custom_minimum_size.y=44;name_field.visible=action=="save";right.add_child(name_field)
 	if app!=null:name_field.text=str(app.campaign.get("title","New table"))
@@ -48,6 +48,7 @@ func setup() -> void:
 	button(footer,"Open AppData save folder",func():DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(Hearth20Identity.SAVE_ROOT));OS.shell_open(ProjectSettings.globalize_path(Hearth20Identity.SAVE_ROOT)))
 	var spacer=Control.new();spacer.size_flags_horizontal=Control.SIZE_EXPAND_FILL;footer.add_child(spacer);button(footer,"Back",_close)
 	primary=button(footer,"Save new table" if action=="save" else "Open selected table",confirm);primary.custom_minimum_size.x=190
+	Hearth20Design.primary(primary)
 	listing=Hearth20CampaignJob.new();listing.list_tables();refresh_primary();Hearth20Design.popup_window(self)
 func _close() -> void:
 	closing=true;hide()
@@ -76,16 +77,16 @@ func _process(_delta: float) -> void:
 	refresh_primary()
 func saved_time(value: int) -> String:return Time.get_datetime_string_from_unix_time(value+int(Time.get_time_zone_from_system().bias)*60).replace("T","  ")
 func select_new() -> void:
-	selected_path="";preview.texture=Hearth20Design.icon("map",96);details.text="A new place for this adventure. Existing tables are preserved.";name_field.text=str(app.campaign.title);refresh_primary()
+	selected_path="";preview.texture=Hearth20Design.icon("map",54);preview.modulate=Hearth20Regal.swatch(Hearth20Regal.GOLD);details.text="A new place for this adventure. Existing tables are preserved.";name_field.text=str(app.campaign.title);refresh_primary()
 func select_record(record: Dictionary) -> void:
 	selected_path=str(record.path);name_field.text=str(record.title)
 	details.text=str(record.title)+"\n\n"+str(record.get("scene",""))+"\n%d maps · %d campaign tokens\n\nSaved %s"%[int(record.get("scenes",0)),int(record.get("tokens",0)),saved_time(int(record.saved_at))]
-	preview.texture=Hearth20Design.icon("map",96)
+	preview.texture=Hearth20Design.icon("map",54);preview.modulate=Hearth20Regal.swatch(Hearth20Regal.GOLD)
 	var thumb=selected_path+".thumb.png"
 	var thumbnail_file=FileAccess.open(thumb,FileAccess.READ)
 	if thumbnail_file!=null and thumbnail_file.get_length()<524288:
 		var image=Hearth20Assets.inspect_token_png(thumb)
-		if image.get("ok",false):preview.texture=ImageTexture.create_from_image(image.image)
+		if image.get("ok",false):preview.modulate=Color.WHITE;preview.texture=ImageTexture.create_from_image(image.image)
 	refresh_primary()
 func refresh_primary() -> void:
 	if not is_instance_valid(primary):return

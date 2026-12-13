@@ -127,7 +127,11 @@ func _draw_particle_effect(e: Dictionary, now: int) -> void:
 	var scale := world_scale*clampf(float(e.get("size",1)),0.25,4)
 	var seed := int(e.seed)
 	if reduced_motion:
-		draw_arc(b,scale*0.6,0,TAU,40,Color(color,0.7),3,true)
+		if kind in Hearth20BoardTools.CAST_EFFECTS:draw_line(a,b,Color(color,.8),2.,true)
+		if kind=="breath" and a.distance_to(b)>2:
+			var side:=(b-a).normalized().orthogonal()*scale
+			draw_polyline(PackedVector2Array([a,b+side,b-side,a]),Color(color,.8),2.,true)
+		elif kind!="beam":draw_arc(b,scale*preload("res://hearth20/fx_ground.gd").span(kind),0,TAU,72,Color(color,.85),2.5,true)
 		return
 	if kind in ["missile","rocket"] and elapsed < travel:
 		var head := a.lerp(b,elapsed/maxf(0.01,travel))

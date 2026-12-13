@@ -14,6 +14,8 @@ func setup(value: Dictionary,is_host: bool) -> void:
 	host=is_host;style=Hearth20AvatarStyle.clean(value,host);name="HostWizard" if host else "PlayerWizard"
 	if style.model!="wizard":
 		var figure:=Hearth20CharacterAvatars.make(style);add_child(figure)
+		eyes=Hearth20WizardEyes.make_bust(figure,style)
+		figure.add_child(eyes)
 		hood=Node3D.new();hood.name="FixedCharacterHead";hood.position.y=float(figure.get_meta("height"))*.75;add_child(hood)
 		return
 	var body=Hearth20GeneratedModels.make("wizard_body",Vector3(1.05,.95,1.0))
@@ -58,7 +60,7 @@ func set_eyes(id: String,color: String,treatment="") -> void:
 	if treatment.is_empty():treatment=style.eye_treatment
 	if id not in Hearth20AvatarStyle.EYES or color not in Hearth20AvatarStyle.EYE_COLORS or treatment not in Hearth20AvatarStyle.EYE_TREATMENTS:return
 	style.eye_style=id;style.eye_color=color;style.eye_treatment=treatment
-	if is_instance_valid(eyes):eyes.material_override=Hearth20WizardEyes.material(id,color,treatment)
+	if is_instance_valid(eyes):eyes.material_override=Hearth20WizardEyes.material(id,color,treatment,style.model)
 static func metal(kind: String) -> StandardMaterial3D:
 	if not metal_cache.has(kind):
 		var mat=StandardMaterial3D.new();mat.albedo_color=Color("#d9a449" if kind=="gold" else "#becbd5");mat.metallic=.88;mat.roughness=.27;metal_cache[kind]=mat

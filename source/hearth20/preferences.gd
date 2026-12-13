@@ -5,6 +5,8 @@ const DEFAULTS={"window_mode":0,"width":1280,"height":800,"monitor":0,"vsync":tr
 const BUSES={"effects":"Table FX","party":"Tavern & Party","showcase":"Creature Showcase","wake":"Wake Voice"}
 static var values: Dictionary=DEFAULTS.duplicate()
 static var preview_values: Dictionary={}
+signal interface_motion(reduced: bool)
+const Starlight = preload("res://hearth20/starlight.gd")
 var focused=true
 func _ready() -> void:
 	values=read();ensure_buses();apply_audio(values);apply_display(values)
@@ -67,6 +69,8 @@ static func apply_graphics(data: Dictionary) -> void:
 		if not viewport.has_meta("original_msaa"):viewport.set_meta("original_msaa",viewport.msaa_3d)
 		viewport.msaa_3d=Viewport.MSAA_DISABLED if int(data.quality)==0 else Viewport.MSAA_4X if int(data.quality)==2 else int(viewport.get_meta("original_msaa"))
 func _node_added(node: Node) -> void:
+	if node is Button and DisplayServer.get_name()!="headless" and not node.has_meta("starlight"):
+		Starlight.new().attach(node,self)
 	if node is SubViewport:call_deferred("_apply_viewports")
 	if node is Window:
 		if not node.focus_entered.is_connected(_focus_changed):node.focus_entered.connect(_focus_changed)

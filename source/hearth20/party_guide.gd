@@ -28,7 +28,7 @@ func setup(role: String) -> void:
 	name="PartyFieldGuide";title="Hearth20 · Your party’s field guide";theme=Hearth20Design.theme();size=Vector2i(880,640);min_size=Vector2i(740,560);transient=true;close_requested.connect(queue_free)
 	var panel=PanelContainer.new();panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);panel.add_theme_stylebox_override("panel",Hearth20Design.panel(Hearth20Regal.swatch(Hearth20Regal.BG),3,24,Hearth20Regal.swatch(Hearth20Regal.GOLD)));add_child(panel)
 	var column=VBoxContainer.new();column.add_theme_constant_override("separation",14);panel.add_child(column)
-	var heading=Label.new();heading.text="THE ART OF GATHERING";heading.add_theme_font_override("font",Hearth20Design.font(true));heading.add_theme_font_size_override("font_size",28);heading.add_theme_color_override("font_color",Hearth20Regal.swatch(Hearth20Regal.GOLD));column.add_child(heading)
+	Hearth20Design.section_title(column,"The art of gathering")
 	var sub=Label.new();sub.text="A field guide for the keeper of the table and every adventurer.";sub.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;column.add_child(sub)
 	role_tabs=TabContainer.new();role_tabs.size_flags_vertical=Control.SIZE_EXPAND_FILL;column.add_child(role_tabs)
 	for entry in [["Host with Steam","host",HOST],["Join with Steam","join",JOIN],["Direct IP","direct",DIRECT]]:

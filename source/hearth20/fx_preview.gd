@@ -12,15 +12,15 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if not is_visible_in_tree(): return
 	elapsed+=delta
-	renderer.world_scale=size.x/6.0
-	renderer.world_offset=Vector2.ZERO
+	renderer.world_scale=minf(size.x/7.2,size.y/4.5)/maxf(1.,float(settings.get("size",1))*.74)
+	renderer.world_offset=Vector2(3,1.5)*renderer.world_scale-size*.5
 	renderer.reduced_motion=board.active_fx.reduced_motion if board!=null else false
 	var key:=JSON.stringify(settings)
 	if elapsed>maxf(2.8,float(settings.get("duration",2))+1.0) or key!=signature:
 		signature=key; elapsed=0
 		renderer.clear_all()
 		var event: Dictionary=settings.duplicate(true)
-		event.merge({"id":"preview-%d"%Time.get_ticks_usec(),"preset":"tabletop-fx-v1","source":Vector2(.8,1.5),"destination":Vector2(4.6,1.5),"started_usec":Time.get_ticks_usec(),"travel_usec":700000 if str(event.get("effect","")) in ["rocket","missile"] else 0,"impact_duration_usec":int(float(event.get("duration",2))*1000000),"seed":7841},true)
+		event.merge({"id":"preview-%d"%Time.get_ticks_usec(),"preset":"tabletop-fx-v1","source":Vector2(.8,1.5),"destination":Vector2(4.25,1.5),"started_usec":Time.get_ticks_usec(),"travel_usec":345000 if str(event.get("effect","")) in ["rocket","missile"] else 0,"impact_duration_usec":int(float(event.get("duration",2))*1000000),"seed":7841},true)
 		if event.get("effect","") not in Hearth20BoardTools.CAST_EFFECTS: event.source=Vector2(3,1.5); event.destination=event.source
 		renderer.add_authorized_event(event)
 	queue_redraw()

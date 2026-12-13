@@ -64,7 +64,7 @@ func setup(owner_app: Hearth20App,action: String) -> void:
 	title="Hearth20 · Gather your party";size=Vector2i(880,740);min_size=Vector2i(740,650);theme=Hearth20Design.theme();transient=true;close_requested.connect(_close)
 	var panel=PanelContainer.new();panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);panel.add_theme_stylebox_override("panel",Hearth20Design.panel(Hearth20Regal.swatch(Hearth20Regal.BG),3,24,Hearth20Regal.swatch(Hearth20Regal.GOLD)));add_child(panel)
 	var column=VBoxContainer.new();column.add_theme_constant_override("separation",12);panel.add_child(column)
-	var heading=_label(column,"✦  GATHER YOUR PARTY  ✦",28);heading.add_theme_font_override("font",Hearth20Design.font(true));heading.add_theme_color_override("font_color",Hearth20Regal.swatch(Hearth20Regal.GOLD))
+	Hearth20Design.section_title(column,"Gather your party")
 	var help_row=HBoxContainer.new();column.add_child(help_row)
 	var guidance=_label(help_row,"We’ll guide you through connecting your party.",13);guidance.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;guidance.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	role_button=_button(help_row,"Host instead" if intent=="join" else "Join instead",func():_set_intent("host" if intent=="join" else "join"))
@@ -108,12 +108,16 @@ func _build_steam() -> void:
 	steam_actions=actions
 	_button(page,"Connection details",func():Hearth20NetworkDetails.open(app))
 	connect_button=_button(actions,"Connect Steam",_prepare_steam)
+	Hearth20Design.primary(connect_button)
 	steam_host=_button(actions,"Host private table",_host_steam)
+	Hearth20Design.primary(steam_host)
 	open_steam_button=_button(actions,"Open Steam & continue",_open_steam)
 	invite_button=_button(actions,"Quick invite…",quick_invite)
+	Hearth20Design.primary(invite_button)
 	join_row=HBoxContainer.new();page.add_child(join_row)
 	invite_field=LineEdit.new();invite_field.placeholder_text="Paste an invitation link or lobby number";invite_field.max_length=180;invite_field.size_flags_horizontal=Control.SIZE_EXPAND_FILL;join_row.add_child(invite_field)
 	steam_join=_button(join_row,"Join invitation",_join_steam)
+	Hearth20Design.primary(steam_join)
 	paste_button=_button(join_row,"Paste & join",func():invite_field.text=DisplayServer.clipboard_get().strip_edges();_join_steam())
 	invite_field.text_submitted.connect(func(_text):_join_steam())
 	host_tools=VBoxContainer.new();host_tools.add_theme_constant_override("separation",8);page.add_child(host_tools)
@@ -131,6 +135,7 @@ func _build_steam() -> void:
 	ready_panel=VBoxContainer.new();ready_panel.add_theme_constant_override("separation",12);page.add_child(ready_panel)
 	ready_note=_label(ready_panel,"",15)
 	var enter=_button(ready_panel,"Enter my table",_close);enter.custom_minimum_size.y=48
+	Hearth20Design.primary(enter)
 	_button(ready_panel,"Invite another friend",func():invitation_sent=false;refresh())
 	steam_footnote=_label(page,"Steam test mode may appear as Spacewar. Each PC uses a different signed-in Steam account.",11)
 func _build_direct() -> void:
@@ -141,6 +146,7 @@ func _build_direct() -> void:
 	var host_row=HBoxContainer.new();page.add_child(host_row);_label(host_row,"Port",13)
 	direct_port=SpinBox.new();direct_port.min_value=1024;direct_port.max_value=65535;direct_port.value=app.host_port.value;host_row.add_child(direct_port)
 	direct_host=_button(host_row,"Host by Direct IP",func():direct_feedback="";app.host_port.value=direct_port.value;app._host_table();refresh())
+	Hearth20Design.primary(direct_host)
 	_button(page,"Copy local connection details",func():DisplayServer.clipboard_set(_direct_details()))
 	direct_address=LineEdit.new();direct_address.placeholder_text="DM's host address";direct_address.text=Hearth20PlayerProfile.preferences().address;page.add_child(direct_address)
 	direct_code=LineEdit.new();direct_code.placeholder_text="DM invite code";direct_code.max_length=128;page.add_child(direct_code)

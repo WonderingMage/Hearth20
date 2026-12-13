@@ -142,18 +142,33 @@ func _focus_entered() -> void:Hearth20Preferences.apply_focus(true)
 func _focus_exited() -> void:Hearth20Preferences.apply_focus(false)
 func _button(parent: Node,text: String,action: Callable) -> Button:
 	var b=Button.new();b.text=text;b.custom_minimum_size.y=40;b.pressed.connect(action);parent.add_child(b);return b
+const Astral = preload("res://hearth20/astral.gd")
 func _build_hud() -> void:
 	hud=Control.new();hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);hud.mouse_filter=Control.MOUSE_FILTER_IGNORE;hud.z_index=900;add_child(hud)
 	var badge := PanelContainer.new()
 	badge.position=Vector2(20,18)
-	badge.custom_minimum_size.x=224
+	badge.custom_minimum_size.x=252
 	badge.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	badge.add_theme_stylebox_override("panel",Hearth20Design.panel(Color("#1e1a16f2"),6,9,Hearth20Design.BORDER))
+	badge.add_theme_stylebox_override("panel",Hearth20Design.panel(Color("#121a31f2"),5,9,Hearth20Design.GOLD))
 	hud.add_child(badge)
+	var crest_row := HBoxContainer.new()
+	crest_row.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	crest_row.add_theme_constant_override("separation",10)
+	badge.add_child(crest_row)
+	var seal=Astral.new(Astral.Motif.SEAL)
+	seal.custom_minimum_size=Vector2(36,36)
+	var fit_badge := func():
+		seal.visible=hud.size.x>=760
+		badge.custom_minimum_size.x=252 if seal.visible else 210
+		badge.size.x=badge.custom_minimum_size.x
+	hud.resized.connect(fit_badge)
+	fit_badge.call()
+	crest_row.add_child(seal)
 	var identity := VBoxContainer.new()
+	identity.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	identity.add_theme_constant_override("separation",2)
-	badge.add_child(identity)
-	campaign_label=_label(identity,"New Hearth20 table",17)
+	crest_row.add_child(identity)
+	campaign_label=_label(identity,"New Hearth20 table",16)
 	campaign_label.add_theme_font_override("font",Hearth20Design.font(true))
 	campaign_label.add_theme_color_override("font_color",Hearth20Regal.swatch(Hearth20Regal.INK))
 	campaign_label.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -196,11 +211,25 @@ func _build_hud() -> void:
 	hint.add_theme_color_override("font_color",Color("#f2dfc1"))
 	hint.add_theme_color_override("font_shadow_color",Color("#19110b"))
 	hint.add_theme_constant_override("shadow_offset_y",1)
+	hint.add_theme_color_override("font_outline_color",Color("#06091b"))
+	hint.add_theme_constant_override("outline_size",4)
 	hint.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 	var panel := PanelContainer.new()
 	panel.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	var strip_style := Hearth20Design.panel(Color("#1e1a16f5"),7,6,Hearth20Design.BORDER,true)
+	var strip_style := Hearth20Design.panel(Color("#121a31f5"),6,6,Hearth20Design.GOLD,true)
+	strip_style.content_margin_left=14
+	strip_style.content_margin_right=14
 	panel.add_theme_stylebox_override("panel",strip_style)
+	var inlay=Astral.new(Astral.Motif.INLAY)
+	var surround := Control.new()
+	surround.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	panel.add_child(surround)
+	surround.add_child(inlay)
+	inlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	inlay.offset_left=-14
+	inlay.offset_right=14
+	inlay.offset_top=-6
+	inlay.offset_bottom=6
 	dock.add_child(panel)
 	action_row=HFlowContainer.new()
 	action_row.alignment=FlowContainer.ALIGNMENT_CENTER

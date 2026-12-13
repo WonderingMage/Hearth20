@@ -4,6 +4,18 @@ class_name Hearth20WizardEyes
 const ATLAS="res://hearth20/wizard_eye_atlas.png"
 const PHOSPHOR="res://hearth20/wizard_eye_phosphor.png"
 const GRID=Vector2(4,5)
+# Position and UV span in the fitted bust's coordinate system. Narrow visors
+# need less vertical travel for the brows and tears than the open hoods.
+const FIT={
+	"crimson_sentinel":Vector4(-.009,.998,.320,.236),
+	"faceless_rogue":Vector4(-.014,1.005,.334,.290),
+	"horned_shadowguard":Vector4(.010,.969,.324,.190),
+	"leafshadow_wanderer":Vector4(-.010,.968,.326,.270),
+	"sunless_oracle":Vector4(-.012,1.058,.319,.293),
+	"plumed_courtier":Vector4(-.012,1.003,.328,.294),
+}
+static var bust_faces: Dictionary={}
+static var bust_textures: Dictionary={}
 static var face_mesh: ArrayMesh
 static var shadow_texture: Texture2D
 static var atlas: Texture2D
@@ -31,8 +43,8 @@ static func _surface(node: Node3D,at: Transform3D,tool: SurfaceTool) -> void:
 					var p=at*points[j];var n=(normal_basis*normals[j]).normalized();tool.set_normal(n);tool.set_uv(Vector2((p.x+.13)/.40+.5,.5-(p.y-.33)/.35));tool.set_uv2(uvs[j]);tool.add_vertex(p+n*.0006)
 	for child in node.get_children():
 		if child is Node3D:_surface(child,at,tool)
-static func material(id: String,color: String,treatment="visor") -> ShaderMaterial:
-	var key=id+":"+color+":"+treatment
+static func material(id: String,color: String,treatment="visor",model="wizard") -> ShaderMaterial:
+	var key=model+":"+id+":"+color+":"+treatment
 	if not materials.has(key):
 		var shader=Shader.new();shader.code="""
 shader_type spatial;
@@ -62,9 +74,48 @@ void fragment(){
 }
 """
 		if phosphor==null:phosphor=load(PHOSPHOR)
-		var index=Hearth20AvatarStyle.EYES.keys().find(id);var mat=ShaderMaterial.new();mat.shader=shader;mat.set_shader_parameter("phosphor_map",phosphor);mat.set_shader_parameter("shadow_face",shadow_texture);mat.set_shader_parameter("cell",Vector2(index%4,index/4));mat.set_shader_parameter("grid",GRID);mat.set_shader_parameter("tint",Color(Hearth20AvatarStyle.EYE_COLORS[color]));mat.set_shader_parameter("cartoon",treatment=="cartoon");materials[key]=mat
+		var index=Hearth20AvatarStyle.EYES.keys().find(id);var mat=ShaderMaterial.new();mat.shader=shader;mat.set_shader_parameter("phosphor_map",phosphor);mat.set_shader_parameter("shadow_face",bust_textures.get(model,shadow_texture));mat.set_shader_parameter("cell",Vector2(index%4,index/4));mat.set_shader_parameter("grid",GRID);mat.set_shader_parameter("tint",Color(Hearth20AvatarStyle.EYE_COLORS[color]));mat.set_shader_parameter("cartoon",treatment=="cartoon");materials[key]=mat
 	return materials[key]
 static func make(hat: Node3D,style: Dictionary) -> MeshInstance3D:
 	if face_mesh==null:
 		var tool=SurfaceTool.new();tool.begin(Mesh.PRIMITIVE_TRIANGLES);_surface(hat,Transform3D.IDENTITY,tool);face_mesh=tool.commit()
 	var eyes=MeshInstance3D.new();eyes.name="EmissiveEyes";eyes.mesh=face_mesh;eyes.material_override=material(style.eye_style,style.eye_color,style.eye_treatment);eyes.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;return eyes
+
+static func make_bust(bust: Node3D,style: Dictionary) -> MeshInstance3D:
+	var model:String=style.model
+	if not bust_faces.has(model):
+		var fit:Vector4=FIT[model]
+		var tool:=SurfaceTool.new()
+		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for mesh in bust.find_children("*","MeshInstance3D",true,false):
+			var at:=Hearth20CharacterAvatars._relative_pose(mesh,bust)
+			var normal_basis:=at.basis.inverse().transposed()
+			for surface in mesh.mesh.get_surface_count():
+				var data=mesh.mesh.surface_get_arrays(surface)
+				var vertices:PackedVector3Array=data[Mesh.ARRAY_VERTEX]
+				var normals:PackedVector3Array=data[Mesh.ARRAY_NORMAL]
+				var tex:PackedVector2Array=data[Mesh.ARRAY_TEX_UV]
+				var ids:PackedInt32Array=data[Mesh.ARRAY_INDEX]
+				var original=mesh.mesh.surface_get_material(surface)
+				if original is StandardMaterial3D:bust_textures[model]=original.albedo_texture
+				for i in range(0,ids.size(),3):
+					var a:=ids[i]
+					var b:=ids[i+1]
+					var c:=ids[i+2]
+					var center:=at*((vertices[a]+vertices[b]+vertices[c])/3.)
+					if center.z<.0 or absf(center.x-fit.x)>fit.z*.53 or absf(center.y-fit.y)>fit.w*.55:continue
+					if (normal_basis*(normals[a]+normals[b]+normals[c])).normalized().z<.13:continue
+					for j in [a,b,c]:
+						var p:=at*vertices[j]
+						var normal:Vector3=(normal_basis*normals[j]).normalized()
+						tool.set_normal(normal)
+						tool.set_uv(Vector2(.5+(p.x-fit.x)/fit.z,.5-(p.y-fit.y)/fit.w))
+						tool.set_uv2(tex[j])
+						tool.add_vertex(p+normal*.00085)
+		bust_faces[model]=tool.commit()
+	var result:=MeshInstance3D.new()
+	result.name="EmissiveEyes"
+	result.mesh=bust_faces[model]
+	result.material_override=material(style.eye_style,style.eye_color,style.eye_treatment,model)
+	result.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return result

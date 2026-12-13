@@ -49,7 +49,7 @@ func setup(save_label="Take my seat") -> void:
 	model_choice.item_selected.connect(func(index):value.model=model_choice.get_item_metadata(index);_rebuild())
 	var modern_host: bool=not is_instance_valid(session) or is_host or session.local_role!="player" or session.client_snapshot.get("avatar_models_v1",false)
 	if not modern_host:model_choice.disabled=true;value.model="wizard";model_choice.select(0)
-	var detail=Label.new();detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;detail.text="All six supplied characters support the full color palette. The Classic Wizard also supports custom eyes and chains." if modern_host else "The host needs an update before this table can show the new character models.";models.add_child(detail)
+	var detail=Label.new();detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;detail.text="All seven models support custom eyes and outfit colors. Jewelry is available on the Classic Wizard." if modern_host else "The host needs an update before this table can show the new character models.";models.add_child(detail)
 	_build_robes(_page("Colors"))
 	_build_eyes(_page("Eyes"))
 	var choices=_page("Jewelry")
@@ -140,7 +140,7 @@ func _rebuild() -> void:
 	if is_instance_valid(avatar):avatar.free()
 	avatar=Hearth20WizardAvatar.new();stage.add_child(avatar);avatar.setup(value,is_host)
 	var classic: bool=value.model=="wizard"
-	appearance_tabs.set_tab_disabled(2,not classic);appearance_tabs.set_tab_disabled(3,not classic)
+	appearance_tabs.set_tab_disabled(2,false);appearance_tabs.set_tab_disabled(3,not classic)
 func _save() -> void:
 	if not Hearth20AvatarStyle.valid(value,is_host):return
 	if is_instance_valid(session) and (session.local_role=="dm")==is_host:

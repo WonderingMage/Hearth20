@@ -2,6 +2,7 @@
 config_version=5
 [application]
 config/name="Hearth20"
+config/version="2.0.0"
 config/edition="hearth20-seated"
 config/hearth20_debug=false
 config/hearth20_debug.hearth20_debug=true

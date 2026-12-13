@@ -1,5 +1,7 @@
 extends Node3D
 class_name Hearth20FxActor3D
+const FxFootprint=preload("res://hearth20/fx_ground.gd")
+var overhead:=false
 var ribbons: Array[Hearth20FxRibbon3D]=[]
 var accent: MeshInstance3D
 var smoke_cap: MeshInstance3D
@@ -94,6 +96,16 @@ func setup(value: Dictionary) -> void:
 		accent.material_override=Hearth20FxSurfaces.material(tint,mode);add_child(accent)
 	if element=="Fire":
 		smoke_cap=MeshInstance3D.new();var box:=BoxMesh.new();box.size=Vector3.ONE*2;smoke_cap.mesh=box;smoke_cap.material_override=Hearth20FxVolume.material(Color("#4d4138"),true);smoke_cap.material_override.render_priority=-1;smoke_cap.position.y=2.6;add_child(smoke_cap)
+	if overhead:
+		if volume:
+			volume_material.set_shader_parameter("steps",32)
+			volume.visible=kind not in ["beam","breath"]
+		if smoke_cap: smoke_cap.material_override.set_shader_parameter("steps",24)
+		if liquid_sheet: liquid_sheet.visible=false
+		if accent: accent.visible=false
+		for ring in rings: ring.visible=false
+		if element=="Smoke":cloud.visible=false
+		if element in ["Charm","Magic","Water","Blood","Slime","Acid"]:cloud.multimesh.visible_instance_count=mini(count,104 if element!="Charm" else 44)
 	light=OmniLight3D.new(); light.light_color=tint; light.omni_range=5; light.light_energy=light_power; add_child(light)
 func _instances(mesh: Mesh, material: Material, amount: int) -> MultiMeshInstance3D:
 	var instance:=MultiMeshInstance3D.new(); var multi:=MultiMesh.new(); multi.transform_format=MultiMesh.TRANSFORM_3D; multi.use_colors=true; multi.mesh=mesh; multi.instance_count=amount; instance.multimesh=multi; instance.material_override=material;instance.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; return instance
@@ -113,10 +125,54 @@ func _heart_mesh() -> ArrayMesh:
 func animate(now: int, source_delta: Vector2) -> void:
 	age=maxf(0,float(now-int(event.started_usec))/1000000.0); var travel:=float(event.travel_usec)/1000000.0; var duration:=maxf(.01,float(event.impact_duration_usec)/1000000.0); phase=clampf((age-travel)/duration,0,1)
 	var flight:=travel>0 and age<travel; var fade:=minf(1,age*12)*minf(1,(1-phase)*4); var burst:=kind in ["explode","nova","burst","bomb","rocket","splatter"] and not flight
+	var front:=FxFootprint.front_at(kind,phase)
+	var axis:=Vector3(source_delta.x,0,source_delta.y)
+	var forward: Vector3=-axis.normalized() if axis.length()>.001 else Vector3.RIGHT
+	var lateral:=forward.cross(Vector3.UP)
+	var tip:=minf(1.,front)
+	var flow_speed:float={"Slime":.55,"Smoke":.66,"Water":1.28,"Acid":1.43,"Frost":1.54,"Blood":1.17,"Holy":1.6,"Death":.82}.get(element,1.)
+	var current_time:=age*flow_speed
+	var early:=1.-smoothstep(.06,.42,phase)
+	var nova_radius:=front*FxFootprint.span("nova")
+	if kind=="bomb":fade*=smoothstep(.18,.26,phase)
 	for i in count:
 		var seed: Vector4=seeds[i]; var angle:=seed.x+age*.4; var cycle:=fposmod(age*(.7 if element in ["Slime","Blood","Water"] else 1.2)+seed.y,1.0); var radial:=Vector3(cos(angle),0,sin(angle)); var pos:=Vector3.ZERO; var stretch:=Vector3.ONE
 		if kind in ["beam","breath"]:
-			var along:=cycle; var spread: float=(.12 if kind=="beam" else along*.9); pos=Vector3(source_delta.x*(1-along),0,source_delta.y*(1-along))+radial*spread*(.3+seed.z); pos.y=.15+sin(angle+age*4)*spread
+			var along:=fposmod(current_time+seed.y,1.)*tip
+			var spread: float=.065 if kind=="beam" else .055+along*.95
+			pos=axis*(1.-along)+lateral*spread*cos(angle)*sqrt(seed.z)
+			pos.y=.15+sin(angle+age*4)*spread*.45
+			if element=="Water" and kind=="breath":
+				var depth:=fposmod(seed.w+current_time*1.7,1.)
+				if seed.y<.55:
+					pos=axis*(1.-tip)+lateral*tip*sin(seed.x)*.98+forward*(depth*.31-.14)*tip
+					pos.y=sin(PI*depth)*.32
+					stretch*=.39+sin(PI*depth)*.48
+				else:
+					pos+=lateral*sin(along*6.2+current_time*3.4+seed.x)*spread*.18
+			elif element=="Slime":stretch*=.7+seed.y*1.5
+			elif element=="Frost":stretch*=.26+seed.y*.51
+			stretch*=minf(1.,front*5.)
+		elif kind=="missile":
+			if flight:
+				pos=radial*.34
+			else:
+				var dist:=smoothstep(.0,.22,phase)*(.15+seed.y*.42)
+				pos=radial*dist+forward*dist*.23
+				pos.y=early*seed.z*.32
+				stretch*=.14+early*.43
+		elif kind=="nova":
+			pos=radial*nova_radius*(.78+seed.y*.30)
+			pos.y=sin(phase*PI)*seed.z*.47
+			stretch=Vector3(.32,.87,.32)*(.23+seed.z*.81)
+		elif kind=="glow":
+			pos=radial*.7*sqrt(seed.z)
+			pos.y=.03
+			stretch*=.09
+		elif kind=="sparkle":
+			pos=radial*sqrt(seed.z)*1.1
+			pos.y=cycle*1.2
+			stretch*=pow(sin(cycle*PI),4.)*.46
 		elif kind=="shield" or element in ["Holy","Magic","Charm"] and not burst:
 			var vertical:=seed.z*2-1; var radius:=.8*sqrt(maxf(0,1-vertical*vertical)); pos=radial*radius; pos.y=vertical*.8+.65; stretch*=.55+sin(cycle*PI)*.65
 			if element in ["Holy","Frost"]: stretch*=.16+seed.y*.65; pos.y+=sin(age+seed.w)*.08
@@ -133,14 +189,60 @@ func animate(now: int, source_delta: Vector2) -> void:
 			var t:=phase; pos=radial*(.15+t*(1.1+seed.y*1.4)); pos.y=maxf(.03,(seed.z*2.8+1)*t-3.2*t*t); stretch=Vector3(.55,1.6,.55)*(1-t*.7)
 		else:
 			pos=radial*(.15+cycle*.35)*(1-cycle*.5); pos.y=cycle*(1.8+seed.z*.7); pos.x+=sin(pos.y*4+age*3+seed.w)*cycle*.16; stretch=Vector3(.65,2.4,.65)*(1-cycle*.75)
+		if overhead:
+			if flight:
+				pos*=.23
+				stretch*=.28
+			elif kind in ["beam","breath","missile","nova","sparkle","glow"]:
+				stretch*=.46 if kind!="nova" else .85
+			elif element=="Frost" and burst:
+				var extent: float=(.75+seed.y*1.12)*smoothstep(.0,.25,phase)
+				pos=radial*extent
+				pos.y=sin(phase*PI)*seed.z*.8
+				stretch=Vector3(.6,1.46,.6)*(.18+.54*seed.z)
+			elif element in ["Water","Blood","Acid","Slime"]:
+				if burst:
+					var landing:=minf(maxf(0.,age-travel-seed.y*.12),(.7+seed.y*2.)/2.6)
+					pos=radial*(.07+landing*(.42+seed.z*1.62))
+					pos.y=maxf(0.,(.7+seed.y*2.)*landing-2.6*landing*landing)
+					stretch=Vector3(.78,1.14,.78)*(.23+seed.z*.92)
+				else:stretch*=.59
+			else:stretch*=.6
 		var rotation:=Vector3(seed.w+age*(1+seed.y),seed.x+age,seed.w-age*.7)
 		if element in ["Fire","Smoke","Death"]: rotation=Vector3(0,seed.w,0)
 		if element in ["Blood","Water","Slime","Acid"]: rotation=Vector3(0,seed.w,0)
-		var transform:=Transform3D(Basis.from_euler(rotation).scaled(stretch*fade),pos)
+		var basis:=Basis.from_euler(rotation)
+		if element=="Frost" and kind in ["beam","breath"]:
+			basis=Basis(Quaternion(Vector3.UP,(forward+lateral*sin(seed.w+age*3.)*.23).normalized()))
+		if overhead and element=="Frost" and burst:
+			basis=Basis(Quaternion(Vector3.UP,(radial+Vector3.UP*(.23+seed.w*.09)).normalized()))
+		var transform:=Transform3D(basis.scaled_local(stretch*maxf(.0001,fade)),pos)
 		cloud.multimesh.set_instance_transform(i,transform); cloud.multimesh.set_instance_color(i,Color.WHITE.lerp(Color(.5,.5,.5,1),seed.z*.4))
 	for i in embers.multimesh.instance_count:
 		var seed: Vector4=seeds[i%count]; var t:=fposmod(age*.75+seed.y,1.0); var p:=Vector3(cos(seed.x+age)*(.3+t),t*(2.5+seed.z),sin(seed.x+age)*(.3+t)); var scale:=Vector3.ONE*(1-t)*fade
-		embers.multimesh.set_instance_transform(i,Transform3D(Basis.from_euler(Vector3(age+seed.x,0,seed.w)).scaled(scale),p))
+		var direction:=Vector3(cos(seed.x),0,sin(seed.x))
+		var orient:=Basis.from_euler(Vector3(age+seed.x,0,seed.w))
+		if kind in ["beam","breath"]:
+			var along:=fposmod(current_time*1.4+seed.z,1.)*tip
+			var width:=.055 if kind=="beam" else along*.97
+			p=axis*(1.-along)+lateral*width*sin(seed.x+age)*seed.y+Vector3.UP*.07
+			orient=Basis(Quaternion(Vector3.UP,forward))
+			scale*=tip*.82
+		elif kind=="nova":
+			p=direction*nova_radius*(.85+.32*seed.z)+Vector3.UP*seed.y*.19
+			orient=Basis(Quaternion(Vector3.UP,direction))
+		elif kind=="missile" or flight:
+			if flight:
+				var back:=minf(age*10.,1.62)*seed.z
+				p=-forward*back+lateral*sin(seed.x)*back*.105
+				orient=Basis(Quaternion(Vector3.UP,forward))
+				scale*=.58
+			else:
+				p=direction*(.13+.57*seed.z)*smoothstep(.0,.26,phase)+forward*.09
+				orient=Basis(Quaternion(Vector3.UP,direction))
+				scale*=early+.10
+		elif kind in ["pooling","glow","bubbling"]:scale*=.06
+		embers.multimesh.set_instance_transform(i,Transform3D(orient.scaled(scale),p))
 	for i in rings.size():
 		var ring: MeshInstance3D=rings[i]; var radius: float=(.18+phase*1.5) if burst else .8+sin(age*2+i)*.04; ring.scale=Vector3.ONE*radius*fade; ring.position.y=.03 if element in ["Blood","Water","Acid","Slime"] or burst else .6
 		if element in ["Holy","Magic"]: ring.rotation=Vector3(age*.6+i*.8,age*.3,i*.9+sin(age)*.3)
@@ -148,7 +250,13 @@ func animate(now: int, source_delta: Vector2) -> void:
 		volume_material.set_shader_parameter("age",age); volume_material.set_shader_parameter("strength",fade*(.38 if element=="Blood" else 1.2)*(1.-smoothstep(.45,1.8,age-travel) if element=="Fire" and burst else 1.)); volume.scale=(Vector3(.65,2.0,.65) if element=="Fire" else Vector3(.95,1.35,.95))*(.5+phase*1.2 if burst else 1.0)
 	if shell!=null: shell.material_override.set_shader_parameter("time",age); shell.scale=Vector3.ONE*fade; shell.position.y=.45
 	if core!=null: core.material_override.set_shader_parameter("age",age);core.visible=flight or kind=="bomb" and phase<.2; core.rotation=Vector3(age*2,age,age*1.4); core.position.y=.2+sin(phase*PI)*.5
-	for ribbon in ribbons:ribbon.animate(age,phase,travel,source_delta,fade*(.22 if element=="Fire" and ribbon.style==4 else .4 if element=="Death" else 1.))
+	for ribbon in ribbons:
+		ribbon.position=axis*(1.-tip) if kind=="breath" else Vector3.ZERO
+		ribbon.visible=kind not in ["glow","sparkle","nova","shield","bubbling"] or not overhead
+		var power:=.22 if element=="Fire" and ribbon.style==4 else .4 if element=="Death" else 1.
+		if kind=="missile":power*=.29*(1.-smoothstep(.0,.075,phase))
+		if kind in ["breath","beam"] and element=="Water":power*=.26
+		ribbon.animate(age,phase,travel,source_delta*tip,fade*power*tip)
 	if crown!=null:
 		crown.visible=not flight;crown.material_override.set_shader_parameter("age",age-travel);crown.material_override.set_shader_parameter("strength",fade);crown.scale=Vector3(1,.4 if element=="Blood" else .65 if element in ["Slime","Acid"] else 1.,1)
 	if accent!=null:
@@ -156,10 +264,28 @@ func animate(now: int, source_delta: Vector2) -> void:
 	if smoke_cap!=null:
 		smoke_cap.material_override.set_shader_parameter("age",age*.8);smoke_cap.material_override.set_shader_parameter("strength",fade*.5*smoothstep(.1,.7,age-travel));smoke_cap.scale=(Vector3(.9,.65,.9)*(1.+phase*1.8) if burst else Vector3(.52,1.1,.52));smoke_cap.position.y=.6+phase*.7 if burst else 2.6;smoke_cap.visible=not flight
 	if volume!=null and kind in ["beam","breath"]:
-		var axis:=Vector3(source_delta.x,0,source_delta.y);volume.position=axis*.5+Vector3(0,.16,0);volume.basis=Basis(Quaternion(Vector3.UP,axis.normalized() if axis.length()>.01 else Vector3.UP)).scaled(Vector3(.32,maxf(.2,axis.length()*.5),.32));volume_material.set_shader_parameter("shape_mode",1 if kind=="beam" else 0)
+		volume.position=axis*(1.-tip*.5)+Vector3(0,.16,0);volume.basis=Basis(Quaternion(Vector3.UP,axis.normalized() if axis.length()>.01 else Vector3.UP)).scaled_local(Vector3(.32,maxf(.04,axis.length()*tip*.5),.32));volume_material.set_shader_parameter("shape_mode",1 if kind=="beam" else 0)
 	elif volume!=null and element=="Fire" and burst:volume.scale=Vector3.ONE*(.55+phase*2.4);volume.position.y=.6;volume_material.set_shader_parameter("shape_mode",2)
 	elif volume!=null and element=="Death":volume.scale=Vector3(1,.48,1);volume.position.y=.45
 	elif volume!=null and flight:volume.scale=Vector3(.25,.5,.25);volume.position.y=.2
+	if overhead and volume!=null:
+		if flight:volume.scale=Vector3.ONE*.29
+		elif element=="Fire" and burst:
+			volume.scale=Vector3.ONE*(.34+1.17*smoothstep(.0,.34,phase))
+			volume_material.set_shader_parameter("strength",fade*.48*(1.-smoothstep(.16,.62,phase)))
+		elif element=="Smoke":volume.scale=Vector3(1.06,.77,1.06)
+	if kind=="missile" and core:core.scale=Vector3.ONE*.48
+	if overhead or kind in ["nova","missile","breath","beam","shield","sparkle","glow","bubbling","pooling"]:
+		if smoke_cap:smoke_cap.visible=not flight and kind in ["burn","explode","bomb","rocket","burst"]
+		if volume:volume.visible=kind not in ["beam","breath","glow","sparkle","nova","shield","pooling","bubbling","splatter","missile"]
+		if crown and kind=="nova":crown.visible=false
+		if kind=="glow":cloud.visible=false
+		if not overhead:
+			if accent:accent.visible=false
+			for ring in rings:ring.visible=false
+			if liquid_sheet:liquid_sheet.visible=false
+			if kind in ["nova","glow","bubbling","sparkle","shield"]:
+				for ribbon in ribbons:ribbon.visible=false
 	light.light_energy=light_power*.19*fade*(.85+sin(age*23)*.09+sin(age*37)*.06); light.position.y=.65
 	if liquid_sheet!=null:
 		var spread:=clampf((age-travel)*.6,.02,1.2); liquid_sheet.scale=Vector3(spread,.025,spread)*fade; liquid_sheet.rotation.y=age*.15

@@ -55,11 +55,7 @@ func setup(owner_app: Hearth20App) -> void:
 	column.custom_minimum_size.x=560
 	column.add_theme_constant_override("separation",18)
 	add_child(column)
-	var heading=Label.new()
-	heading.text="Settings"
-	heading.add_theme_font_override("font",Hearth20Design.font(true))
-	heading.add_theme_font_size_override("font_size",30)
-	column.add_child(heading)
+	Hearth20Design.section_title(column,"Settings",30)
 	tabs=TabContainer.new()
 	tabs.custom_minimum_size.y=250
 	tabs.size_flags_vertical=Control.SIZE_EXPAND_FILL
@@ -125,7 +121,7 @@ func _build() -> void:
 	choice(display,"When in background","background_fps",[["30 FPS",30],["45 FPS",45],["60 FPS",60]])
 	choice(display,"3D detail & lighting","quality",[["Performance · light shafts off",0],["Balanced · soft light shafts",1],["Cinematic · detailed light shafts",2]]).tooltip_text="Controls edge smoothing and volumetric sunlight. Performance removes atmospheric light shafts; Balanced and Cinematic retain them."
 	toggle(display,"Synchronize frames with the display (VSync)","vsync")
-	toggle(display,"Reduce flashes in table alerts","reduce_flashes")
+	toggle(display,"Reduce interface motion and table flashes","reduce_flashes")
 	var audio=page("Audio");note(audio,"Volumes belong to this device. Adjust party sounds, the creature videos and the wake-up voice independently.")
 	var devices=[]
 	for device in AudioServer.get_output_device_list():devices.append(["System default" if device=="Default" else device,device])
@@ -179,6 +175,7 @@ func _process(_delta: float) -> void:
 func _keep() -> void:
 	var changed_display=_display_changed() or preview_applied
 	if Hearth20Preferences.save(pending)!=OK:return
+	get_node("/root/Preferences").interface_motion.emit(bool(Hearth20Preferences.values.reduce_flashes))
 	Hearth20Preferences.apply_audio(Hearth20Preferences.values)
 	if changed_display:Hearth20Preferences.apply_display(Hearth20Preferences.values)
 	_close()

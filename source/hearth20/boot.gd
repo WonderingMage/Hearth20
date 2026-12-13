@@ -4,15 +4,37 @@ class_name Hearth20Boot
 const APP_SCENE := "res://hearth20_seated.tscn"
 const AssetRequests=preload("res://hearth20/asset_requests.gd")
 const TITLE_ART := preload("res://hearth20/menu_art/party-revised.jpg")
+const Astral = preload("res://hearth20/astral.gd")
 const SCRIM := """
 shader_type canvas_item;
+uniform vec2 sigil_center;
+uniform float veil = .41;
+uniform float motion = 1.;
 void fragment(){
-    float left=(1.-smoothstep(.17,.67,UV.x))*.96;
-    float top=(1.-smoothstep(.015,.23,UV.y))*.44;
-    float bottom=smoothstep(.61,1.,UV.y)*.55;
-    COLOR=vec4(.026,.018,.012,1.-(1.-left)*(1.-max(top,bottom)));
+    vec2 pixel = 1.0/SCREEN_PIXEL_SIZE;
+    float x = UV.x / veil;
+    float mist = sin(x*6. + UV.y*8. + TIME*motion*.23)*.019;
+    float cover = 1.-smoothstep(.54,1.40,x+mist);
+    cover += (1.-cover)*.42*(1.-smoothstep(.85,1.25,x))*smoothstep(.35,.61,UV.y);
+    float edge = pow(abs(2.*UV.y-1.),4.)*.53;
+    float right = smoothstep(.90,1.,UV.x)*.32;
+    float a = 1.-(1.-cover)*(1.-edge)*(1.-right);
+    vec2 p = (UV-sigil_center)*pixel/min(pixel.y,960.);
+    float halo = exp(-9.*length(p));
+    vec3 ink = mix(vec3(.025,.03,.095),vec3(.05,.085,.165),UV.y);
+    ink += vec3(.058,.02,.092)*sin(UV.y*4.+x*2.)*.52;
+    ink += vec3(.015,.32,.36)*halo*(.93+.07*sin(TIME*motion*1.4));
+    COLOR = vec4(ink,a);
 }
 """
+var sigil: Control
+var phases: Control
+var veil_material: ShaderMaterial
+var title_margin: MarginContainer
+var actions: HFlowContainer
+var host: Button
+var join: Button
+var rage: TextureRect
 var artwork: TextureRect
 var heading: Label
 var progress: ProgressBar
@@ -46,13 +68,21 @@ func _ready() -> void:
 	artwork.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);artwork.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	var detail=ShaderMaterial.new();detail.shader=preload("res://hearth20/menu_art/detail.gdshader");artwork.material=detail
 	add_child(artwork)
-	var rage:=TextureRect.new();rage.name="WarriorRage";rage.texture=preload("res://hearth20/menu_art/rage-overlay.png")
+	rage=TextureRect.new();rage.name="WarriorRage";rage.texture=preload("res://hearth20/menu_art/rage-overlay.png")
 	rage.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;rage.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	rage.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS;rage.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);rage.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	var rage_material:=ShaderMaterial.new();rage_material.shader=preload("res://hearth20/menu_art/rage.gdshader");rage.material=rage_material;add_child(rage)
 	var scrim=ColorRect.new();scrim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);scrim.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	var shader=Shader.new();shader.code=SCRIM;var material=ShaderMaterial.new();material.shader=shader;scrim.material=material;add_child(scrim)
+	veil_material=material
+	var prefs=get_node("/root/Preferences")
+	prefs.interface_motion.connect(_motion)
+	_motion(Hearth20Preferences.values.reduce_flashes)
+	var frame=Astral.new(Astral.Motif.FRAME)
+	frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(frame)
 	var margin=MarginContainer.new()
+	title_margin=margin
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for side in ["left","right"]:
 		margin.add_theme_constant_override("margin_"+side,44)
@@ -63,14 +93,14 @@ func _ready() -> void:
 	var top=HBoxContainer.new();top.add_theme_constant_override("separation",10);column.add_child(top)
 	var brand := TextureRect.new()
 	brand.texture=Hearth20Design.icon("crest",24)
-	brand.modulate=Color("#e2bd79")
+	brand.modulate=Color("#face8a")
 	brand.custom_minimum_size=Vector2(28,28)
 	brand.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 	brand.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	brand.size_flags_vertical=Control.SIZE_SHRINK_CENTER
 	brand.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	top.add_child(brand)
-	var version=_label("Version "+Hearth20Identity.VERSION,13)
+	var version=_label("v"+Hearth20Identity.VERSION,13)
 	version.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	version.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 	version.clip_text=true
@@ -84,41 +114,58 @@ func _ready() -> void:
 	var settings=_button(utilities,"Settings",func():Hearth20SettingsWindow.open(self),38)
 	var quit=_button(utilities,"Quit",func():get_tree().quit(),38)
 	_style_art_button(guide)
-	_style_art_button(settings,true)
+	_style_art_button(settings)
 	_style_art_button(quit)
 	var appearance=Hearth20Regal.ThemeMedallion.new();appearance.name="TitleAppearance";top.add_child(appearance)
 	var rail=ScrollContainer.new()
 	rail.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
 	rail.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	rail.follow_focus=true
+	rail.scroll_started.connect(_align_halo)
+	rail.get_v_scroll_bar().value_changed.connect(func(_value): _align_halo())
 	column.add_child(rail)
 	copy_column=VBoxContainer.new()
 	copy_column.size_flags_vertical=Control.SIZE_EXPAND_FILL
-	copy_column.alignment=BoxContainer.ALIGNMENT_END
-	copy_column.add_theme_constant_override("separation",17)
+	copy_column.alignment=BoxContainer.ALIGNMENT_CENTER
 	rail.add_child(copy_column)
+	sigil=Astral.new(Astral.Motif.ORRERY)
+	copy_column.add_child(sigil)
+	sigil.item_rect_changed.connect(_align_halo)
 	heading=_label("Hearth20",68,true)
+	heading.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	heading.add_theme_color_override("font_color",Color("#fff0ce"))
+	var gilding:=Shader.new()
+	gilding.code="""
+shader_type canvas_item;
+varying float height;
+uniform float line_height;
+void vertex(){ height = VERTEX.y / line_height; }
+void fragment(){
+	vec3 leaf = mix(vec3(1.,.985,.865), vec3(.86,.61,.295),smoothstep(.25,.88,height));
+	COLOR.rgb=leaf*COLOR.r;
+}
+"""
+	var leaf:=ShaderMaterial.new()
+	leaf.shader=gilding
+	heading.material=leaf
 	copy_column.add_child(heading)
-	var rule=ColorRect.new()
-	rule.color=Color("#c89d62")
-	rule.custom_minimum_size=Vector2(63,2)
-	rule.size_flags_horizontal=Control.SIZE_SHRINK_BEGIN
-	rule.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	copy_column.add_child(rule)
+	phases=Astral.new(Astral.Motif.PHASES)
+	copy_column.add_child(phases)
 	menu=VBoxContainer.new()
-	menu.add_theme_constant_override("separation",6)
+	menu.add_theme_constant_override("separation",10)
 	copy_column.add_child(menu)
-	var actions=HFlowContainer.new()
+	actions=HFlowContainer.new()
+	actions.alignment=FlowContainer.ALIGNMENT_CENTER
 	actions.add_theme_constant_override("h_separation",10)
 	actions.add_theme_constant_override("v_separation",8)
 	menu.add_child(actions)
-	var join=_button(actions,"Join a table",func():begin_loading("join"),52)
+	join=_button(actions,"Join a table",func():begin_loading("join"),52)
 	join.name="JoinTable"
 	join.custom_minimum_size.x=156
 	join.size_flags_horizontal=Control.SIZE_SHRINK_BEGIN
 	_style_menu_button(join,"connect",17)
 	Hearth20Design.primary(join)
-	var host=_button(actions,"Host a new game",func():begin_loading("host"),52)
+	host=_button(actions,"Host a new game",func():begin_loading("host"),52)
 	host.name="HostTable"
 	host.custom_minimum_size.x=171
 	host.size_flags_horizontal=Control.SIZE_SHRINK_BEGIN
@@ -134,16 +181,19 @@ func _ready() -> void:
 	var saved=_button(menu,"Open saved campaign",open_campaign_vault,38)
 	_style_menu_button(saved,"open",14)
 	_style_art_button(saved)
-	saved.size_flags_horizontal=Control.SIZE_SHRINK_BEGIN
+	saved.size_flags_horizontal=Control.SIZE_SHRINK_CENTER
 	if Hearth20MultiplayerLab.enabled():
 		_button(menu,"Multiplayer Lab · DM + 2 Players",func():Hearth20MultiplayerLab.start_on_table=true;begin_loading("lab"),36)
-	progress=ProgressBar.new();progress.show_percentage=false;progress.max_value=100;progress.custom_minimum_size.y=4;progress.hide();copy_column.add_child(progress)
+	progress=ProgressBar.new();progress.show_percentage=false;progress.max_value=100;progress.custom_minimum_size.y=7;progress.hide();copy_column.add_child(progress)
+	progress.add_theme_stylebox_override("background",Hearth20Design.panel(Color("#101331"),3,0,Color("#76654b")))
+	progress.add_theme_stylebox_override("fill",Hearth20Design.panel(Color("#76e2da"),3,0,Color("#d2fff8")))
 	progress_note=_label("",13)
+	progress_note.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	progress_note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	progress_note.hide()
 	copy_column.add_child(progress_note)
 	cancel_loading_button=_button(copy_column,"Cancel loading",_cancel_loading,36)
-	cancel_loading_button.size_flags_horizontal=Control.SIZE_SHRINK_BEGIN
+	cancel_loading_button.size_flags_horizontal=Control.SIZE_SHRINK_CENTER
 	_style_art_button(cancel_loading_button,true)
 	cancel_loading_button.hide()
 	credits_button=_button(column,"Scene credits",_show_scene_credits,32)
@@ -153,6 +203,10 @@ func _ready() -> void:
 	_layout_menu()
 	Hearth20Regal.sync(self)
 	RenderingServer.frame_post_draw.connect(_on_first_title_draw,CONNECT_ONE_SHOT)
+
+func _motion(reduced: bool) -> void:
+	veil_material.set_shader_parameter("motion",0. if reduced else 1.)
+	rage.material.set_shader_parameter("motion",0. if reduced else 1.)
 
 func _on_first_title_draw() -> void:
 	menu_drawn_msec=Time.get_ticks_msec()
@@ -172,19 +226,30 @@ func _button(parent: Node,caption: String,action: Callable,height: int=40) -> Bu
 	button.pressed.connect(action);parent.add_child(button);return button
 
 func _style_menu_button(button: Button,glyph: String,points: int) -> void:
+	button.add_to_group("astral_action")
+	var direction := -1. if glyph=="connect" else 1.
+	button.mouse_entered.connect(sigil.respond.bind(direction,false))
+	button.mouse_exited.connect(sigil.respond.bind(0.,false))
+	button.button_down.connect(sigil.respond.bind(direction,true))
+	button.button_up.connect(sigil.respond.bind(0.,false))
 	button.icon=Hearth20Design.icon(glyph,19)
-	button.alignment=HORIZONTAL_ALIGNMENT_LEFT
+	button.alignment=HORIZONTAL_ALIGNMENT_CENTER
+	button.icon_alignment=HORIZONTAL_ALIGNMENT_LEFT
 	button.add_theme_constant_override("icon_max_width",19)
-	button.add_theme_constant_override("h_separation",12)
+	button.add_theme_constant_override("h_separation",7)
 	button.add_theme_font_size_override("font_size",points)
 
 func _style_art_button(button: Button,outlined:=false) -> void:
 	# The illustration stays dark even when the app uses its parchment theme.
 	button.theme_type_variation="QuietButton"
-	if outlined:
-		button.add_theme_stylebox_override("normal",Hearth20Design.panel(Color("#211911"),6,8,Color("#745d40")))
-	button.add_theme_stylebox_override("hover",Hearth20Design.panel(Color("#271f18"),6,8,Color("#745d40")))
-	button.add_theme_stylebox_override("pressed",Hearth20Design.panel(Color("#34261c"),6,8,Color("#c89d62")))
+	for state in ["normal","hover","pressed"]:
+		if outlined:
+			button.add_theme_stylebox_override(state,Hearth20Regal.button_style(state,false,true))
+		else:
+			var fill:=Color.TRANSPARENT if state=="normal" else Color("#384973ed")
+			var edge:=Color.TRANSPARENT if state=="normal" else Color("#c6af80")
+			button.add_theme_stylebox_override(state,Hearth20Design.panel(fill,4,8,edge))
+	button.add_theme_stylebox_override("focus",Hearth20Design.panel(Color.TRANSPARENT,4,0,Color("#a6fff4")))
 	for state in ["color","hover_color","pressed_color","focus_color"]:
 		button.add_theme_color_override("font_"+state,Color("#f5e9d4"))
 	for state in ["normal_color","hover_color","pressed_color","focus_color"]:
@@ -237,8 +302,32 @@ func begin_loading(action: String,save_path="") -> void:
 func _on_loading_drawn() -> void:
 	loading_drawn=true
 func _layout_menu() -> void:
-	copy_column.custom_minimum_size.x=clampf(size.x*.39,260.,500.)
-	heading.add_theme_font_size_override("font_size",roundi(clampf(minf(size.x*.079,size.y*.125),42.,106.)))
+	var compact := size.x<900 or size.y<575
+	var inset := 24 if compact else clampi(roundi(size.x*.053),46,115)
+	title_margin.add_theme_constant_override("margin_left",inset)
+	title_margin.add_theme_constant_override("margin_right",inset)
+	var width := clampf(floorf(size.x*.345),260.,546.)
+	if not compact: width=maxf(370,width)
+	copy_column.custom_minimum_size.x=width
+	copy_column.add_theme_constant_override("separation",3 if compact else 10)
+	sigil.custom_minimum_size.y=clampf(size.y*.258,96.,260.) if not compact else 74.
+	phases.custom_minimum_size.y=20 if compact else 36
+	var points := roundi(minf(width*.218,size.y*.13))
+	heading.add_theme_font_size_override("font_size",points)
+	heading.material.set_shader_parameter("line_height",float(points)*1.18)
+	var across := width>=358
+	for action in [join,host]:
+		action.custom_minimum_size=Vector2(floorf((width-10)*.5) if across else width,42 if compact else clampf(size.y*.073,52,66))
+		action.add_theme_font_size_override("font_size",15 if width<395 else 17)
+	var left := clampf((size.x - size.y*1.46)*.53,size.x*.09,size.x*.16)
+	for layer in [artwork,rage]: layer.offset_left=left
+	veil_material.set_shader_parameter("veil",clampf((inset+width)/maxf(size.x,1.),.36,.65))
+	_align_halo.call_deferred()
+
+func _align_halo() -> void:
+	if is_instance_valid(sigil) and size.x>0 and size.y>0:
+		veil_material.set_shader_parameter("sigil_center",sigil.get_global_rect().get_center()/size)
+
 func _process(_delta: float) -> void:
 	if not loading or advance_pending:return
 	if Time.get_ticks_msec()-loading_started>=AssetRequests.TIMEOUT_MSEC:

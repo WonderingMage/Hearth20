@@ -117,7 +117,7 @@ func open(tool: String, show_panel: bool = true) -> void:
 	scroller.scroll_vertical=0
 	var eyebrow := label("TABLETOP  /  "+("DM TOOLS" if tool in ["beacon","mask","lighting","layers"] else "SHARED TOOLS"),11,Color("#8b9fa8"))
 	_target().add_child(eyebrow)
-	title = label({"select":"Selection", "draw":"Draw on the table", "text":"Text & labels", "measure":"Measure & plan", "dice":"Dice roller", "fx":"Bring it to life", "beacon":"Guide the party", "mask":"Hide / reveal map", "lighting":"Light & vision", "layers":"Map layers"}.get(tool,tool),24,Color("#f3ead8"))
+	title = label({"select":"Selection", "draw":"Draw on the table", "text":"Text & labels", "measure":"Measure & plan", "dice":"Dice roller", "fx":"Spell effects", "beacon":"Guide the party", "mask":"Hide / reveal map", "lighting":"Light & vision", "layers":"Map layers"}.get(tool,tool),24,Color("#f3ead8"))
 	title.add_theme_font_override("font",Hearth20Design.font(true))
 	title.add_theme_font_size_override("font_size",27)
 	_target().add_child(title)
@@ -547,11 +547,14 @@ func _refresh_rolls() -> void:
 	if rolls.is_empty(): roll_history.add_child(label("Your rolls will appear here.",13,Color("#8b9fa8")))
 
 func _fx_ui() -> void:
-	button("✦  Open effects atelier · F7",func():app.open_fx_studio())
-	note.text="Cinematic 3D effects: cast from source to target, or release an instant effect at the cursor. Fire, holy and arcane energy cast light; death and smoke absorb it. Blood, liquid and crystals have distinct physical motion."
+	var library:=button("FX library     ·     F7",func():app.open_fx_studio())
+	library.icon=Hearth20Design.icon("fx",17)
+	library.add_theme_constant_override("icon_max_width",17)
+	Hearth20Design.primary(library)
+	note.text="Drag from the caster to the target." if board.fx_settings.effect in Hearth20BoardTools.CAST_EFFECTS else "Click a square to place the effect."
 	var presets: Dictionary = session.client_snapshot.get("fx_presets",{}) if session.local_role=="player" else session.campaign.get("fx_presets",{})
 	if not presets.is_empty(): options("Saved table effects",presets.keys(),"",func(v): board.fx_settings=presets[v].duplicate(true); open("fx"))
-	options("Effect",Hearth20BoardTools.EFFECTS,str(board.fx_settings.effect),func(v): board.fx_settings.effect=v)
+	options("Effect",Hearth20BoardTools.EFFECTS,str(board.fx_settings.effect),func(v): board.fx_settings.effect=v;note.text="Drag from the caster to the target." if v in Hearth20BoardTools.CAST_EFFECTS else "Click a square to place the effect.")
 	section("LIVE PREVIEW · LOCAL ONLY")
 	var effect_preview:=Hearth20FxPreview.new()
 	effect_preview.board=board; effect_preview.settings=board.fx_settings
@@ -569,7 +572,7 @@ func _fx_ui() -> void:
 	number("Scale",float(board.fx_settings.size)*100,25,400,func(v): board.fx_settings.size=v/100,"%")
 	number("Duration",float(board.fx_settings.duration)*1000,300,8000,func(v): board.fx_settings.duration=v/1000,"ms")
 	number("Particle count",float(board.fx_settings.density),8,128,func(v): board.fx_settings.density=int(v))
-	toggle("Reduce motion on this device",false,func(v): board.active_fx.reduced_motion=v)
+	toggle("Reduce motion on this device",board.active_fx.reduced_motion,func(v): board.active_fx.reduced_motion=v)
 	button("Preview here",func():
 		var settings: Dictionary=board.fx_settings.duplicate(true)
 		var center:=board._screen_to_world(board.size*0.5)

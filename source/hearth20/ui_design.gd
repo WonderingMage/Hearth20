@@ -1,6 +1,7 @@
 extends RefCounted
 class_name Hearth20Design
 ## Native interface palette, typography, control states and icons.
+const Astral = preload("res://hearth20/astral.gd")
 const BG := Color("#0b0e15")
 const SURFACE := Color("#131925")
 const RAISED := Color("#1a2230")
@@ -13,6 +14,24 @@ static var icons: Dictionary = {}
 static var fonts: Dictionary = {}
 static var theme_cache: Theme
 static var theme_revision:=-1
+
+static func section_title(parent: Container, caption: String, pixels: int=28) -> void:
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation",12)
+	parent.add_child(line)
+	var seal := Astral.new(Astral.Motif.SEAL)
+	seal.custom_minimum_size=Vector2(34,34)
+	line.add_child(seal)
+	var heading := Label.new()
+	heading.text=caption
+	heading.add_theme_font_override("font",font(true))
+	heading.add_theme_font_size_override("font_size",pixels)
+	heading.add_theme_color_override("font_color",Hearth20Regal.swatch(Hearth20Regal.GOLD))
+	line.add_child(heading)
+	var rule := Astral.new(Astral.Motif.PHASES)
+	rule.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	rule.custom_minimum_size.x=130
+	line.add_child(rule)
 
 static func popup_window(window: Window) -> void:
 	var available=window.get_tree().root.size-Vector2i(32,64)
@@ -179,7 +198,7 @@ static func theme() -> Theme:
 		result.set_stylebox("pressed",variant,panel(Color("#3a3327"),9,7,Color("#9a8050")))
 	for type_name in ["LineEdit","TextEdit","SpinBox"]:
 		result.set_stylebox("normal",type_name,panel(Color("#0e1420"),7,9,Color("#303b4d")))
-		result.set_stylebox("focus",type_name,panel(Color("#111a27"),7,9,Color("#9a8050")))
+		result.set_stylebox("focus",type_name,panel(Color("#111a27"),4,9,Color("#83f5e8")))
 		result.set_color("selection_color",type_name,Color("#456b75"))
 	result.set_stylebox("panel","PanelContainer",panel())
 	result.set_stylebox("panel","AcceptDialog",panel(SURFACE,10,18,GOLD,true))
@@ -188,10 +207,26 @@ static func theme() -> Theme:
 	result.set_stylebox("selected_focus","ItemList",panel(RAISED,6,6,GOLD))
 	result.set_color("font_color","ItemList",INK)
 	result.set_color("font_selected_color","ItemList",GOLD)
-	result.set_stylebox("panel","TabContainer",panel(SURFACE,14,14,BORDER,true))
+	result.set_stylebox("panel","TabContainer",panel(SURFACE,6,14,BORDER,true))
+	var window_frame := panel(BG,6,5,BORDER,true)
+	window_frame.expand_margin_top=32
+	window_frame.expand_margin_bottom=4
+	window_frame.expand_margin_left=4
+	window_frame.expand_margin_right=4
+	result.set_stylebox("embedded_border","Window",window_frame)
+	result.set_stylebox("embedded_unfocused_border","Window",window_frame)
+	result.set_color("title_unfocused_color","Window",MUTED)
+	result.set_color("title_color","Window",GOLD)
+	result.set_stylebox("panel","PopupMenu",panel(SURFACE,5,7,BORDER,true))
+	result.set_stylebox("hover","PopupMenu",panel(RAISED,4,6,GOLD))
+	result.set_color("font_color","PopupMenu",INK)
+	result.set_color("font_hover_color","PopupMenu",GOLD)
 	for type_name in ["TabContainer","TabBar"]:
 		result.set_font_size("font_size",type_name,12)
-		result.set_stylebox("tab_selected",type_name,panel(Color("#222b3b"),7,9,Color("#605844")))
+		var active := panel(RAISED,4,9,GOLD)
+		active.set_border_width_all(0)
+		active.border_width_bottom=2
+		result.set_stylebox("tab_selected",type_name,active)
 		result.set_stylebox("tab_unselected",type_name,panel(Color(0,0,0,0),7,9,Color(0,0,0,0)))
 		result.set_stylebox("tab_hovered",type_name,panel(Color("#1e2737"),7,9,BORDER))
 		result.set_color("font_selected_color",type_name,GOLD)
@@ -209,13 +244,18 @@ static func theme() -> Theme:
 		for key in result.get_color_list(type_name):
 			var value: Color=result.get_color(key,type_name)
 			result.set_color(key,type_name,Hearth20Regal.swatch(Hearth20Regal.INK) if value==Color.WHITE and key.begins_with("font") else Hearth20Regal.resolve(value))
-	var warm_border := Color("#514431") if not Hearth20Regal.light_mode else Color("#b49b72")
 	for kind in ["Button","OptionButton","CheckButton","ChoiceButton","QuietButton","RailButton"]:
 		var quiet: bool = kind in ["QuietButton","RailButton"]
-		result.set_stylebox("normal",kind,panel(Color.TRANSPARENT if quiet else SURFACE,6,8,Color.TRANSPARENT if quiet else warm_border))
-		result.set_stylebox("hover",kind,panel(RAISED,6,8,warm_border))
-		result.set_stylebox("pressed",kind,panel(Color("#363124"),6,8,GOLD))
-		result.set_stylebox("focus",kind,panel(Color.TRANSPARENT,6,0,GOLD))
+		if quiet:
+			result.set_stylebox("normal",kind,panel(Color.TRANSPARENT,4,8,Color.TRANSPARENT))
+			result.set_stylebox("hover",kind,panel(RAISED,4,8,GOLD))
+			result.set_stylebox("pressed",kind,panel(Color("#363124"),4,8,GOLD))
+		else:
+			for state in ["normal","hover","pressed"]:
+				var face := Hearth20Regal.button_style(state)
+				face.set_content_margin_all(8)
+				result.set_stylebox(state,kind,face)
+		result.set_stylebox("focus",kind,panel(Color.TRANSPARENT,4,0,Color("#83f5e8")))
 		result.set_stylebox("disabled",kind,panel(Color.TRANSPARENT,6,8,Color.TRANSPARENT))
 		result.set_color("icon_normal_color",kind,Hearth20Regal.swatch(Hearth20Regal.MUTED))
 		result.set_color("icon_hover_color",kind,Hearth20Regal.swatch(Hearth20Regal.GOLD))
@@ -224,7 +264,7 @@ static func theme() -> Theme:
 		result.set_stylebox("grabber_area",kind,panel(GOLD,3,3,GOLD))
 		result.set_stylebox("grabber_area_highlight",kind,panel(GOLD,3,3,GOLD))
 		var bitmap:=Image.new()
-		bitmap.load_svg_from_string('<svg xmlns="http://www.w3.org/2000/svg" width="20" height="26" viewBox="0 0 20 26"><path d="M10 1L18 13L10 25L2 13Z" fill="#1d180f" stroke="#d9b76b" stroke-width="1.5"/><path d="M10 6L14 13L10 20L6 13Z" fill="#ddbd82"/><path d="M10 8V18" stroke="#fff0c2" stroke-width="1"/></svg>')
+		bitmap.load_svg_from_string('<svg xmlns="http://www.w3.org/2000/svg" width="20" height="26" viewBox="0 0 20 26"><path d="M10 1L18 13L10 25L2 13Z" fill="#101b35" stroke="#d9b76b" stroke-width="1.5"/><path d="M10 6L14 13L10 20L6 13Z" fill="#7de4d9"/><path d="M10 8V18" stroke="#fff0c2" stroke-width="1"/></svg>')
 		var thumb:=ImageTexture.create_from_image(bitmap)
 		for state in ["grabber","grabber_highlight","grabber_disabled"]: result.set_icon(state,kind,thumb)
 	theme_cache=result; theme_revision=Hearth20Regal.revision
@@ -233,4 +273,4 @@ static func theme() -> Theme:
 static func primary(button: Button) -> void:
 	button.set_meta("h20_primary",true)
 	for state in ["normal","hover","pressed"]: button.add_theme_stylebox_override(state,Hearth20Regal.button_style(state,true))
-	for key in ["font_color","font_hover_color","font_pressed_color","font_focus_color","icon_normal_color","icon_hover_color","icon_pressed_color"]: button.add_theme_color_override(key,Color("#211c14"))
+	for key in ["font_color","font_hover_color","font_pressed_color","font_focus_color","icon_normal_color","icon_hover_color","icon_pressed_color"]: button.add_theme_color_override(key,Color("#091e30"))

@@ -38,6 +38,7 @@ var map_texture_cache: Texture2D
 var map_texture_cache_key := ""
 var selected_map_image: Image
 var active_fx: Node2D
+var fx_text=preload("res://hearth20/fx_legibility.gd").new()
 var measure_tool := false
 var template_shape := ""
 var measuring := false
@@ -97,6 +98,7 @@ func _ready() -> void:
 	active_fx = Hearth20FxRenderer.new()
 	active_fx.z_index = 5
 	add_child(active_fx)
+	fx_text.setup(self,active_fx)
 	resized.connect(_on_resized)
 
 func set_campaign(value: Dictionary, active_session: Node, active_role: String) -> void:
@@ -423,6 +425,7 @@ func _gui_input(event: InputEvent) -> void:
 			accept_event()
 
 func _draw() -> void:
+	fx_text.reset()
 	masked_names_visible = false
 	drawn_gifs.clear()
 	Hearth20Design.panel(Color("#0d1420"),14,0,Hearth20Design.BORDER).draw(get_canvas_item(),Rect2(Vector2.ZERO,get_rect().size))
@@ -683,6 +686,9 @@ func _draw_actors(_scene: Dictionary, cell_px: float, layer: String = "tokens") 
 			if not overlaps:
 				break
 		occupied_captions.append(caption_rect)
+		if layer!="map":
+			fx_text.tiles.append(caption_rect)
+			fx_text.circles.append(Vector3(center.x,center.y,diameter*.5+1.))
 		if absf(caption_rect.position.y - original_y) > 3.0:
 			draw_line(center + Vector2(0.0, diameter * 0.5), Vector2(caption_rect.get_center().x, caption_rect.position.y), Color(0.7, 0.84, 0.82, 0.55), 1.0)
 		draw_rect(caption_rect, Color(0.04, 0.06, 0.07, 0.86))
@@ -1484,11 +1490,19 @@ func _draw_tool_preview(cell_px: float) -> void:
 			draw_rect(rect,Color(0.3,0.9,0.7,0.22) if mask_reveal else Color(0.7,0.3,0.4,0.3))
 			draw_rect(rect,Color("#76e0ca"),false,2,true)
 		elif tool_name == "fx":
-			if str(fx_settings.effect) in Hearth20BoardTools.CAST_EFFECTS:
-				draw_line(_world_to_screen(draft.points[0],cell_px),_world_to_screen(draft.points[-1],cell_px),Color(fx_settings.color),2,true)
-			else:
-				var cursor:=_world_to_screen(draft.points[-1],cell_px)
-				draw_arc(cursor,cell_px*camera_zoom*float(fx_settings.size)*.6,0,TAU,48,Color(fx_settings.color),1.5,true)
+			var a:=_world_to_screen(draft.points[0],cell_px)
+			var b:=_world_to_screen(draft.points[-1],cell_px)
+			var unit:=cell_px*camera_zoom*float(fx_settings.size)
+			var tone:=Color(fx_settings.color)
+			var kind:=str(fx_settings.effect)
+			if kind in Hearth20BoardTools.CAST_EFFECTS:
+				draw_line(a,b,Color(tone,.9),2,true)
+				if kind=="breath" and a.distance_to(b)>2:
+					var side:=(b-a).normalized().orthogonal()*unit
+					draw_colored_polygon(PackedVector2Array([a,b+side,b-side]),Color(tone,.14))
+					draw_polyline(PackedVector2Array([b-side,a,b+side]),Color(tone,.85),1.5,true)
+			if kind not in ["beam","breath"]:
+				draw_arc(b,unit*preload("res://hearth20/fx_ground.gd").span(kind),0,TAU,80,Color(tone,.94),1.8,true)
 		else: _draw_object(draft,cell_px)
 	if polygon_points.size() > 1:
 		var polygon := PackedVector2Array()
